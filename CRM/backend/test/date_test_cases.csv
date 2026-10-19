@@ -1,0 +1,9 @@
+startDate;intervalDays;currentTime;expectedNextSendDate;description
+24/08/2026;15;2026-08-24T05:00:00-03:00;24/08/2026;Same day before 6 AM
+24/08/2026;15;2026-08-24T08:00:00-03:00;08/09/2026;Same day after 6 AM (adds 15 days)
+25/08/2026;7;2026-08-24T12:00:00-03:00;25/08/2026;Future date (tomorrow)
+20/08/2026;5;2026-08-24T08:00:00-03:00;25/08/2026;Past date (iterates until next valid date)
+20/08/2026;5;2026-08-24T05:00:00-03:00;25/08/2026;Past date before 6am (20+5=25 which is tomorrow, so valid)
+19/08/2026;5;2026-08-24T05:00:00-03:00;24/08/2026;Past date exactly matching today before 6am (19+5=24)
+28/02/2024;1;2024-02-28T08:00:00-03:00;29/02/2024;Leap year logic check
+31/12/2026;1;2026-12-31T08:00:00-03:00;01/01/2027;Year change logic check

@@ -1,0 +1,78 @@
+/* Mobile Ionic styling for CRM WhatsApp MVP */
+
+/* Global Mobile Touch Optimizations */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, a, [role="button"], ion-button, ion-tab-button, ion-item {
+  touch-action: manipulation;
+}
+
+.crm-mobile-header-toolbar {
+  --background: #5CB85C !important;
+  --color: #ffffff !important;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  padding-top: env(safe-area-inset-top);
+}
+
+.crm-mobile-header-toolbar ion-menu-button {
+  --color: #ffffff !important;
+  color: #ffffff !important;
+}
+
+.crm-mobile-header-toolbar ion-button {
+  --color: #ffffff !important;
+  color: #ffffff !important;
+}
+
+.crm-mobile-menu-toolbar {
+  --background: #5CB85C !important;
+  --color: #ffffff !important;
+  padding-top: env(safe-area-inset-top);
+}
+
+.crm-mobile-menu-item {
+  --color: #333333;
+  transition: background-color 0.15s ease;
+}
+
+.crm-mobile-menu-item:active {
+  --background: rgba(92, 184, 92, 0.2) !important;
+}
+
+.crm-mobile-menu-item.active {
+  --background: rgba(92, 184, 92, 0.12) !important;
+  --color: #2E7D32 !important;
+  font-weight: 600;
+}
+
+.crm-mobile-export-btn {
+  --border-color: #5CB85C !important;
+  --color: #2E7D32 !important;
+  --border-radius: 8px !important;
+  font-weight: 600;
+  text-transform: none;
+}
+
+.crm-mobile-tab-bar {
+  --background: #ffffff !important;
+  --border: 1px solid #e0e0e0 !important;
+  height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.crm-mobile-tab-btn {
+  --color: #757575 !important;
+  --color-selected: #25D366 !important;
+}
+
+.crm-mobile-tab-btn.active {
+  color: #25D366 !important;
+}
+
+/* Touch feedback for card items */
+.MuiPaper-root:active {
+  transition: transform 0.1s ease;
+}

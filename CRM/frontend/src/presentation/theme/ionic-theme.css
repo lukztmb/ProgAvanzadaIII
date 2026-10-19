@@ -1,0 +1,91 @@
+/* Ionic WhatsApp Theme Variables */
+
+:root {
+  /* Primary — WhatsApp Green */
+  --ion-color-primary: #25D366;
+  --ion-color-primary-rgb: 37, 211, 102;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #20ba5a;
+  --ion-color-primary-tint: #3bd775;
+
+  /* Secondary — WhatsApp Dark Green */
+  --ion-color-secondary: #128C7E;
+  --ion-color-secondary-rgb: 18, 140, 126;
+  --ion-color-secondary-contrast: #ffffff;
+  --ion-color-secondary-contrast-rgb: 255, 255, 255;
+  --ion-color-secondary-shade: #107b6f;
+  --ion-color-secondary-tint: #2a988b;
+
+  /* Tertiary — WhatsApp Header Green */
+  --ion-color-tertiary: #5CB85C;
+  --ion-color-tertiary-rgb: 92, 184, 92;
+  --ion-color-tertiary-contrast: #ffffff;
+  --ion-color-tertiary-contrast-rgb: 255, 255, 255;
+  --ion-color-tertiary-shade: #51a251;
+  --ion-color-tertiary-tint: #6cbf6c;
+
+  /* Success */
+  --ion-color-success: #25D366;
+  --ion-color-success-rgb: 37, 211, 102;
+  --ion-color-success-contrast: #ffffff;
+  --ion-color-success-contrast-rgb: 255, 255, 255;
+  --ion-color-success-shade: #20ba5a;
+  --ion-color-success-tint: #3bd775;
+
+  /* Warning */
+  --ion-color-warning: #ff9800;
+  --ion-color-warning-rgb: 255, 152, 0;
+  --ion-color-warning-contrast: #ffffff;
+  --ion-color-warning-contrast-rgb: 255, 255, 255;
+  --ion-color-warning-shade: #e08600;
+  --ion-color-warning-tint: #ffa21a;
+
+  /* Danger */
+  --ion-color-danger: #ef4444;
+  --ion-color-danger-rgb: 239, 68, 68;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #d23c3c;
+  --ion-color-danger-tint: #f15757;
+
+  /* Neutral scale */
+  --ion-color-dark: #1e293b;
+  --ion-color-dark-rgb: 30, 41, 59;
+  --ion-color-dark-contrast: #ffffff;
+  --ion-color-medium: #64748b;
+  --ion-color-medium-rgb: 100, 116, 139;
+  --ion-color-medium-contrast: #ffffff;
+  --ion-color-light: #f8fafc;
+  --ion-color-light-rgb: 248, 250, 252;
+  --ion-color-light-contrast: #000000;
+
+  /* Background & Base Text */
+  --ion-background-color: #f8fafc;
+  --ion-background-color-rgb: 248, 250, 252;
+  --ion-text-color: #1e293b;
+  --ion-text-color-rgb: 30, 41, 59;
+
+  /* Layout Chrome */
+  --ion-toolbar-background: #5CB85C;
+  --ion-toolbar-color: #ffffff;
+  --ion-tab-bar-background: #ffffff;
+  --ion-tab-bar-color: #64748b;
+  --ion-tab-bar-color-selected: #25D366;
+
+  /* Font */
+  --ion-font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+/* Modal and Loading Chrome */
+ion-modal {
+  --border-radius: 14px;
+}
+
+ion-loading {
+  --spinner-color: #25D366;
+}
+
+ion-spinner {
+  color: #25D366;
+}
