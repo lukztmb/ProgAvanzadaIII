@@ -17,18 +17,22 @@ import { requireAuth } from './middlewares/auth.js';
 export function createServer(baileysClient, autoReplyService, repos = {}, services = {}) {
     const app = express();
     
-    // Configurable CORS
+    // Configurable CORS (incluye orígenes WebView de Capacitor y URL pública en Render)
     const defaultOrigins = [
       'http://localhost:5173',
       'http://localhost:80',
       'http://localhost',
+      'https://localhost',
+      'capacitor://localhost',
       'http://127.0.0.1:5173',
       'http://127.0.0.1:80',
-      'http://127.0.0.1'
-    ];
-    const allowedOrigins = process.env.FRONTEND_URL
+      'http://127.0.0.1',
+      process.env.RENDER_EXTERNAL_URL
+    ].filter(Boolean);
+    const envOrigins = process.env.FRONTEND_URL
       ? process.env.FRONTEND_URL.split(',').map(o => o.trim()).filter(Boolean)
-      : defaultOrigins;
+      : [];
+    const allowedOrigins = Array.from(new Set([...envOrigins, ...defaultOrigins]));
 
     app.use(cors({
       origin: function (origin, callback) {
@@ -110,7 +114,11 @@ export function createServer(baileysClient, autoReplyService, repos = {}, servic
     }
     if (repos.subscriptionRepo && repos.clientRepo) {
       app.use('/api/v1/mp/subscriptions', createMpSubscriptionsRouter(
-        repos.subscriptionRepo, repos.clientRepo, services.mpSubscriptionService
+        repos.subscriptionRepo,
+        repos.clientRepo,
+        services.mpSubscriptionService,
+        repos.transactionRepo,
+        services.notificationService
       ));
     }
 

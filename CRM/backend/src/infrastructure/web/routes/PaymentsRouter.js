@@ -1,6 +1,7 @@
 import express from 'express';
 import { CreatePaymentLink } from '../../../application/usecases/CreatePaymentLink.js';
 import { GenerateDebitBatch } from '../../../application/usecases/GenerateDebitBatch.js';
+import { PaymentGatewayFactory } from '../../payments/PaymentGatewayFactory.js';
 
 function parseId(raw, res) {
   const id = parseInt(raw, 10);
@@ -164,6 +165,78 @@ export function createPaymentsRouter(transactionRepo, clientRepo, paymentMethodR
       });
     } catch (error) {
       res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  // Manually synchronize a transaction's payment status with its provider API
+  router.post('/transactions/:id/sync', async (req, res) => {
+    try {
+      const id = parseId(req.params.id, res);
+      if (id === null) return;
+
+      const tx = await transactionRepo.findById(id);
+      if (!tx) {
+        return res.status(404).json({ success: false, error: 'Transaction not found' });
+      }
+
+      const previousStatus = tx.status;
+      const gateway = PaymentGatewayFactory.create(tx.provider);
+
+      let syncResult = { found: false, status: tx.status, paymentId: tx.externalId, raw: null };
+      if (typeof gateway.syncTransactionStatus === 'function') {
+        syncResult = await gateway.syncTransactionStatus({
+          externalId: tx.externalId,
+          idempotencyKey: tx.idempotencyKey
+        });
+      } else if (tx.externalId && typeof gateway.getPaymentStatus === 'function') {
+        const resStatus = await gateway.getPaymentStatus(tx.externalId);
+        syncResult = {
+          found: true,
+          status: resStatus.status,
+          paymentId: tx.externalId,
+          raw: resStatus.raw
+        };
+      }
+
+      let updatedTx = tx;
+      if (syncResult.found && syncResult.status && syncResult.status !== 'unknown') {
+        const updatePayload = {
+          status: syncResult.status
+        };
+        if (syncResult.paymentId) {
+          updatePayload.externalId = String(syncResult.paymentId);
+        }
+        if (syncResult.raw) {
+          updatePayload.rawWebhookPayload = syncResult.raw;
+        }
+        if (syncResult.status === 'approved' && !tx.paidAt) {
+          updatePayload.paidAt = new Date().toISOString();
+        }
+
+        updatedTx = await transactionRepo.update(tx.id, updatePayload);
+
+        if (syncResult.status !== previousStatus && notificationService && (syncResult.status === 'approved' || syncResult.status === 'rejected')) {
+          try {
+            await notificationService.notifyPaymentResult(tx.clientId, tx.amount, syncResult.status);
+          } catch (notifyErr) {
+            console.error('[PaymentsRouter] Error sending WhatsApp notification on sync:', notifyErr.message);
+          }
+        }
+      }
+
+      res.json({
+        success: true,
+        data: {
+          transaction: updatedTx,
+          synced: true,
+          foundInProvider: syncResult.found,
+          previousStatus,
+          currentStatus: updatedTx.status
+        }
+      });
+    } catch (error) {
+      console.error(`[PaymentsRouter] Error syncing transaction ${req.params.id}:`, error);
+      res.status(500).json({ success: false, error: error.message });
     }
   });
 

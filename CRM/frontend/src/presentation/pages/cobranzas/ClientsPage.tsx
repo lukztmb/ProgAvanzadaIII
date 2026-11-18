@@ -7,6 +7,8 @@ import { api } from '../../../infrastructure/api';
 import { EntityListCard } from '../../components/common/EntityListCard';
 import { AddButton } from '../../components/common/AddButton';
 import { PaymentMethodsModal } from '../../components/PaymentMethodsModal';
+import { useAppFeedback } from '../../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../../hooks/useResponsiveDialog';
 
 interface Client {
   id: number;
@@ -46,6 +48,9 @@ export const ClientsPage = () => {
 
   const [paymentsModalOpen, setPaymentsModalOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<number | null>(null);
+
+  const { confirm, toast } = useAppFeedback();
+  const dialogProps = useResponsiveDialog(dialogOpen, () => setDialogOpen(false));
 
   const handleOpenPayments = (clientId: number) => {
     setSelectedClientId(clientId);
@@ -103,7 +108,7 @@ export const ClientsPage = () => {
 
   const handleSubmit = async () => {
     if (!selectedContact) {
-      alert('Debe seleccionar un contacto.');
+      toast('Debe seleccionar un contacto.', 'warning');
       return;
     }
 
@@ -118,35 +123,46 @@ export const ClientsPage = () => {
         if (res.success) {
           fetchData();
           handleCloseDialog();
+          toast('Cliente actualizado correctamente.', 'success');
         } else {
-          alert('Error al actualizar el cliente');
+          toast('Error al actualizar el cliente.', 'error');
         }
       } else {
         const res = await api.createClient(payload);
         if (res.success) {
           fetchData();
           handleCloseDialog();
+          toast('Cliente creado correctamente.', 'success');
         } else {
-          alert('Error al crear el cliente');
+          toast('Error al crear el cliente.', 'error');
         }
       }
     } catch (error) {
       console.error('[ClientsPage] Submit error:', error);
-      alert('Error de conexión.');
+      toast('Error de conexión.', 'error');
     }
   };
 
   const handleDelete = async (client: Client) => {
-    if (window.confirm('¿Eliminar este cliente? Los métodos de pago asociados también se eliminarán.')) {
+    const confirmed = await confirm({
+      header: 'Eliminar cliente',
+      message: '¿Eliminar este cliente? Los métodos de pago asociados también se eliminarán.',
+      confirmText: 'Eliminar',
+      cancelText: 'Cancelar',
+      destructive: true
+    });
+    if (confirmed) {
       try {
         const res = await api.deleteClient(client.id);
         if (res.success) {
           fetchData();
+          toast('Cliente eliminado correctamente.', 'success');
         } else {
-          alert('Error al eliminar cliente');
+          toast('Error al eliminar cliente.', 'error');
         }
       } catch (error) {
         console.error('[ClientsPage] Delete error:', error);
+        toast('Error de conexión.', 'error');
       }
     }
   };
@@ -193,7 +209,7 @@ export const ClientsPage = () => {
         emptyMessage="No hay clientes registrados."
       />
 
-      <Dialog open={dialogOpen} onClose={handleCloseDialog} fullWidth maxWidth="sm">
+      <Dialog {...dialogProps} open={dialogOpen} onClose={handleCloseDialog} fullWidth maxWidth="sm">
         <DialogTitle>{editingClient ? 'Editar Cliente' : 'Nuevo Cliente'}</DialogTitle>
         <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {editingClient ? (

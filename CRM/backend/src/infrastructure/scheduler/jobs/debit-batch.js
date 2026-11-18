@@ -5,6 +5,7 @@ const { Pool } = pg;
 
 const pool = new Pool({
   connectionString: workerData.databaseUrl,
+  ssl: workerData.pgSsl ? { rejectUnauthorized: false } : false,
   max: 3
 });
 

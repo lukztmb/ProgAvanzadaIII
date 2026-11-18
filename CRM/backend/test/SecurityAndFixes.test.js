@@ -322,7 +322,7 @@ test('3. BackupRouter export generates CSV from repositories', async (t) => {
       assert.strictEqual(res.headers.get('content-type'), 'text/csv; charset=utf-8');
       assert.strictEqual(res.headers.get('content-disposition'), 'attachment; filename="contacts.csv"');
       const csv = await res.text();
-      assert.ok(csv.startsWith('id,name,number,info\n'));
+      assert.ok(csv.startsWith('id;name;number;info\n'));
       assert.ok(csv.includes('"Alice, Smith"'));
       assert.ok(csv.includes('"VIP ""Client"""'));
     });

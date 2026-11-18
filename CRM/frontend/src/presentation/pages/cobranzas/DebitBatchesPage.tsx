@@ -5,6 +5,8 @@ import {
 } from '@mui/material';
 import { api } from '../../../infrastructure/api';
 import { EntityListCard } from '../../components/common/EntityListCard';
+import { useAppFeedback } from '../../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../../hooks/useResponsiveDialog';
 
 interface DebitBatch {
   id: number;
@@ -31,6 +33,11 @@ export const DebitBatchesPage = () => {
   const [generateDialogOpen, setGenerateDialogOpen] = useState(false);
   const [generateProvider, setGenerateProvider] = useState('pagos360');
   const [generating, setGenerating] = useState(false);
+
+  const { toast } = useAppFeedback();
+  const dialogProps = useResponsiveDialog(generateDialogOpen, () => {
+    if (!generating) setGenerateDialogOpen(false);
+  });
 
   useEffect(() => {
     fetchData();
@@ -64,15 +71,15 @@ export const DebitBatchesPage = () => {
     try {
       const res = await api.generateDebitBatch({ provider: generateProvider });
       if (res.success) {
-        alert('Lote generado exitosamente');
+        toast('Lote generado exitosamente.', 'success');
         handleCloseDialog();
         fetchData();
       } else {
-        alert('Error al generar lote: ' + (res.error || 'Desconocido'));
+        toast('Error al generar lote: ' + (res.error || 'Desconocido'), 'error');
       }
     } catch (error) {
       console.error('[DebitBatchesPage] Generate error:', error);
-      alert('Error de conexión.');
+      toast('Error de conexión.', 'error');
     } finally {
       setGenerating(false);
     }
@@ -126,7 +133,7 @@ export const DebitBatchesPage = () => {
         emptyMessage="No hay lotes registrados."
       />
 
-      <Dialog open={generateDialogOpen} onClose={handleCloseDialog} fullWidth maxWidth="sm">
+      <Dialog {...dialogProps} open={generateDialogOpen} onClose={handleCloseDialog} fullWidth maxWidth="sm">
         <DialogTitle>Generar Lote de Débitos CBU</DialogTitle>
         <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Typography variant="body1">

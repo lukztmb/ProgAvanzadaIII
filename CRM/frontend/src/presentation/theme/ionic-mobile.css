@@ -76,3 +76,16 @@ button, a, [role="button"], ion-button, ion-tab-button, ion-item {
 .MuiPaper-root:active {
   transition: transform 0.1s ease;
 }
+
+/* IonContent mobile scroll container */
+.crm-mobile-content {
+  --background: #f5f5f5;
+  flex: 1;
+}
+
+/* Position IonToast cleanly above the bottom mobile tab bar */
+ion-toast.crm-ion-toast {
+  --border-radius: 10px;
+  --box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  transform: translateY(-64px);
+}

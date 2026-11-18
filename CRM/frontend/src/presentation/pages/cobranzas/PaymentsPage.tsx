@@ -2,10 +2,13 @@ import { useState, useEffect } from 'react';
 import { 
   Box, Typography, Button, Dialog, DialogTitle, DialogContent, DialogActions, 
   TextField, Autocomplete, Chip, FormControl, InputLabel, Select, MenuItem,
-  Snackbar, Alert
+  IconButton, Tooltip, CircularProgress
 } from '@mui/material';
+import SyncIcon from '@mui/icons-material/Sync';
 import { api } from '../../../infrastructure/api';
 import { EntityListCard } from '../../components/common/EntityListCard';
+import { useAppFeedback } from '../../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../../hooks/useResponsiveDialog';
 
 interface Transaction {
   id: number;
@@ -47,12 +50,22 @@ export const PaymentsPage = () => {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [selectedInstance, setSelectedInstance] = useState('');
+  const [syncingId, setSyncingId] = useState<number | null>(null);
 
-  const [snackbarOpen, setSnackbarOpen] = useState(false);
-  const [snackbarMessage, setSnackbarMessage] = useState('');
+  const { toast } = useAppFeedback();
+  const dialogProps = useResponsiveDialog(modalOpen, () => setModalOpen(false));
 
   useEffect(() => {
     fetchData();
+    const params = new URLSearchParams(window.location.search);
+    const statusParam = params.get('status');
+    if (statusParam === 'approved') {
+      toast('El pago fue procesado como aprobado en Mercado Pago.', 'success');
+    } else if (statusParam === 'pending') {
+      toast('El pago quedó en estado pendiente en Mercado Pago.', 'warning');
+    } else if (statusParam === 'failure') {
+      toast('El pago no pudo completarse en Mercado Pago.', 'error');
+    }
   }, []);
 
   const fetchData = async () => {
@@ -99,21 +112,43 @@ export const PaymentsPage = () => {
       });
 
       if (res.success) {
-        setSnackbarMessage('✅ Link enviado por WhatsApp');
-        setSnackbarOpen(true);
+        toast('✅ Link enviado por WhatsApp', 'success');
         handleCloseModal();
         fetchData();
       } else {
-        alert('Error al enviar el link: ' + (res.error || 'Desconocido'));
+        toast('Error al enviar el link: ' + (res.error || 'Desconocido'), 'error');
       }
     } catch (error) {
       console.error('[PaymentsPage] Send link error:', error);
-      alert('Error de conexión.');
+      toast('Error de conexión.', 'error');
     }
   };
 
   const clientMap = clients.reduce<Record<number, Client>>((acc, c) => ({ ...acc, [c.id]: c }), {});
   const connectedInstances = instances.filter(i => i.status === 'connected');
+
+  const handleSyncTransaction = async (item: Transaction) => {
+    setSyncingId(item.id);
+    try {
+      const res = await api.syncTransaction(item.id);
+      if (res?.success) {
+        const currentStatus = res.data?.currentStatus || res.data?.transaction?.status || item.status;
+        if (res.data?.foundInProvider === false) {
+          toast('El link de pago aún no registra cobros en el proveedor (estado: pendiente).', 'info');
+        } else {
+          toast(`Estado sincronizado: ${currentStatus}`, 'success');
+        }
+        await fetchData();
+      } else {
+        toast(res?.error || 'Error al verificar estado.', 'error');
+      }
+    } catch (error: any) {
+      console.error('[PaymentsPage] Error syncing transaction:', error);
+      toast(error?.response?.data?.error || error.message || 'Error al verificar el estado del pago.', 'error');
+    } finally {
+      setSyncingId(null);
+    }
+  };
 
   const getStatusChip = (status: string) => {
     switch(status) {
@@ -136,10 +171,12 @@ export const PaymentsPage = () => {
   ];
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Typography variant="h4">Transacciones</Typography>
-        <Button variant="contained" color="primary" onClick={handleOpenModal}>
+    <Box sx={{ p: { xs: 0, sm: 2 } }}>
+      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'center' }, gap: 1.5, mb: { xs: 2, sm: 3 } }}>
+        <Typography variant="h4" sx={{ fontSize: { xs: '1.25rem', sm: '1.8rem' }, fontWeight: 'bold' }}>
+          Transacciones y Links de Pago
+        </Typography>
+        <Button variant="contained" color="primary" onClick={handleOpenModal} sx={{ py: 1 }}>
           Enviar Link de Pago
         </Button>
       </Box>
@@ -148,19 +185,44 @@ export const PaymentsPage = () => {
         columns={columns}
         data={transactions}
         keyField="id"
+        onRefresh={fetchData}
+        extraActions={(item: Transaction) => (
+          <Tooltip title="Verificar Estado">
+            <span>
+              <IconButton
+                size="small"
+                color="primary"
+                onClick={() => handleSyncTransaction(item)}
+                disabled={syncingId === item.id}
+              >
+                {syncingId === item.id ? <CircularProgress size={18} /> : <SyncIcon fontSize="small" />}
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
         renderExpandedContent={(item: Transaction) => (
           <Box sx={{ p: 2 }}>
             <Typography variant="body2" sx={{ mb: 1 }}><strong>Tipo:</strong> {item.type}</Typography>
             <Typography variant="body2" sx={{ mb: 1 }}><strong>ID Externo:</strong> {item.externalId || '-'}</Typography>
             <Typography variant="body2" sx={{ mb: 1 }}><strong>Descripción:</strong> {item.description || '-'}</Typography>
-            <Typography variant="body2"><strong>Fecha de pago:</strong> {item.paidAt ? new Date(item.paidAt).toLocaleString('es-AR') : '-'}</Typography>
+            <Typography variant="body2" sx={{ mb: 2 }}><strong>Fecha de pago:</strong> {item.paidAt ? new Date(item.paidAt).toLocaleString('es-AR') : '-'}</Typography>
+            <Button
+              variant="outlined"
+              size="small"
+              color="primary"
+              startIcon={syncingId === item.id ? <CircularProgress size={16} /> : <SyncIcon />}
+              onClick={() => handleSyncTransaction(item)}
+              disabled={syncingId === item.id}
+            >
+              Verificar Estado
+            </Button>
           </Box>
         )}
         loading={loading}
         emptyMessage="No hay transacciones registradas."
       />
 
-      <Dialog open={modalOpen} onClose={handleCloseModal} fullWidth maxWidth="sm">
+      <Dialog {...dialogProps} open={modalOpen} onClose={handleCloseModal} fullWidth maxWidth="sm">
         <DialogTitle>Enviar Link de Pago por WhatsApp</DialogTitle>
         <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Autocomplete
@@ -232,17 +294,6 @@ export const PaymentsPage = () => {
           </Button>
         </DialogActions>
       </Dialog>
-
-      <Snackbar 
-        open={snackbarOpen} 
-        autoHideDuration={4000} 
-        onClose={() => setSnackbarOpen(false)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert onClose={() => setSnackbarOpen(false)} severity="success" sx={{ width: '100%' }}>
-          {snackbarMessage}
-        </Alert>
-      </Snackbar>
     </Box>
   );
 };

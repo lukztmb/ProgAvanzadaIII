@@ -20,6 +20,9 @@ import {
 } from '@mui/material';
 import { api } from '../../../infrastructure/api';
 import { AddButton } from '../../components/common/AddButton';
+import { PullToRefresh } from '../../components/common/PullToRefresh';
+import { useAppFeedback } from '../../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../../hooks/useResponsiveDialog';
 
 interface Template {
   id: number;
@@ -38,6 +41,9 @@ export const TemplatesPage = () => {
   const [name, setName] = useState('');
   const [templateContent, setTemplateContent] = useState('');
 
+  const { confirm, toast } = useAppFeedback();
+  const dialogProps = useResponsiveDialog(dialogOpen, () => setDialogOpen(false));
+
   const fetchTemplates = async () => {
     setLoading(true);
     try {
@@ -45,6 +51,7 @@ export const TemplatesPage = () => {
       if (res.success) setTemplates(res.data);
     } catch (err) {
       console.error(err);
+      toast('Error al cargar plantillas.', 'error');
     }
     setLoading(false);
   };
@@ -76,25 +83,34 @@ export const TemplatesPage = () => {
       const payload = { name, template: templateContent };
       if (editingTemplate) {
         await api.updateTemplate(editingTemplate.id, payload);
+        toast('Plantilla actualizada correctamente.', 'success');
       } else {
         await api.createTemplate(payload);
+        toast('Plantilla creada correctamente.', 'success');
       }
       setDialogOpen(false);
       fetchTemplates();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Error al guardar la plantilla');
+      toast(err.response?.data?.error || 'Error al guardar la plantilla', 'error');
     }
   };
 
   const handleDelete = async (template: Template) => {
-    if (!confirm(`¿Seguro que deseas eliminar la plantilla "${template.name}"?`))
-      return;
+    const confirmed = await confirm({
+      header: 'Eliminar plantilla',
+      message: `¿Seguro que deseas eliminar la plantilla "${template.name}"?`,
+      confirmText: 'Eliminar',
+      cancelText: 'Cancelar',
+      destructive: true
+    });
+    if (!confirmed) return;
     try {
       await api.deleteTemplate(template.id);
       setDialogOpen(false);
       fetchTemplates();
+      toast('Plantilla eliminada correctamente.', 'success');
     } catch (err: any) {
-      alert(err.response?.data?.error || 'No se puede eliminar esta plantilla');
+      toast(err.response?.data?.error || 'No se puede eliminar esta plantilla', 'error');
     }
   };
 
@@ -102,47 +118,49 @@ export const TemplatesPage = () => {
   const charsLeft = 300 - templateContent.length;
 
   return (
-    <Box>
-      <Box sx={{ mb: 3 }}>
-        <AddButton onClick={openCreateDialog} tooltip="Nueva plantilla" />
-      </Box>
-
-      {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-          <CircularProgress />
+    <PullToRefresh onRefresh={fetchTemplates}>
+      <Box>
+        <Box sx={{ mb: 3 }}>
+          <AddButton onClick={openCreateDialog} tooltip="Nueva plantilla" />
         </Box>
-      ) : templates.length === 0 ? (
-        <Alert severity="info" sx={{ borderRadius: 2 }}>
-          No hay plantillas disponibles.
-        </Alert>
-      ) : (
-        <Paper variant="outlined" sx={{ borderRadius: 2 }}>
-          <List disablePadding>
-            {templates.map((template, index) => (
-              <ListItem
-                key={template.id}
-                disablePadding
-                divider={index < templates.length - 1}
-              >
-                <ListItemButton onClick={() => openEditDialog(template)}>
-                  <ListItemText primary={template.name} />
-                  <Typography variant="body2" color="primary">
-                    Editar
-                  </Typography>
-                </ListItemButton>
-              </ListItem>
-            ))}
-          </List>
-        </Paper>
-      )}
 
-      {/* ---------- Create / Edit Template Dialog ---------- */}
-      <Dialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        fullWidth
-        maxWidth="sm"
-      >
+        {loading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+            <CircularProgress />
+          </Box>
+        ) : templates.length === 0 ? (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            No hay plantillas disponibles.
+          </Alert>
+        ) : (
+          <Paper variant="outlined" sx={{ borderRadius: 2 }}>
+            <List disablePadding>
+              {templates.map((template, index) => (
+                <ListItem
+                  key={template.id}
+                  disablePadding
+                  divider={index < templates.length - 1}
+                >
+                  <ListItemButton onClick={() => openEditDialog(template)}>
+                    <ListItemText primary={template.name} />
+                    <Typography variant="body2" color="primary">
+                      Editar
+                    </Typography>
+                  </ListItemButton>
+                </ListItem>
+              ))}
+            </List>
+          </Paper>
+        )}
+
+        {/* ---------- Create / Edit Template Dialog ---------- */}
+        <Dialog
+          {...dialogProps}
+          open={dialogOpen}
+          onClose={() => setDialogOpen(false)}
+          fullWidth
+          maxWidth="sm"
+        >
         <DialogTitle>
           {editingTemplate ? 'Editar Plantilla' : 'Nueva Plantilla'}
         </DialogTitle>
@@ -211,6 +229,7 @@ export const TemplatesPage = () => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+      </Box>
+    </PullToRefresh>
   );
 };

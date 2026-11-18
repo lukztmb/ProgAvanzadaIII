@@ -10,17 +10,18 @@ export class MpSubscriptionService {
   /**
    * @param {Object} config
    * @param {string} config.accessToken - MP production/sandbox access token
-   * @param {string} config.webhookSecret - MP webhook secret for HMAC validation
+   * @param {string} [config.webhookSecret] - Optional MP webhook secret for HMAC validation
    */
-  constructor({ accessToken, webhookSecret }) {
+  constructor({ accessToken, webhookSecret = null } = {}) {
     if (!accessToken) {
       throw new Error('MpSubscriptionService: accessToken is required');
     }
-    if (!webhookSecret) {
-      throw new Error('MpSubscriptionService: webhookSecret is required (fail-closed security)');
+
+    this.webhookSecret = webhookSecret ? String(webhookSecret).trim() : null;
+    if (!this.webhookSecret) {
+      console.warn('[MpSubscriptionService] webhookSecret not provided — operating in Direct-API verification mode.');
     }
 
-    this.webhookSecret = webhookSecret;
     this.mpConfig = new MercadoPagoConfig({ accessToken });
     this.preApprovalPlanApi = new PreApprovalPlan(this.mpConfig);
     this.preApprovalApi = new PreApproval(this.mpConfig);
@@ -95,13 +96,93 @@ export class MpSubscriptionService {
 
       return {
         status: result.status,
-        externalReference: result.external_reference || '',
+        externalReference: result.external_reference ? String(result.external_reference) : '',
         payerEmail: result.payer_email || '',
         raw: result
       };
     } catch (error) {
       console.error(`[MpSubscriptionService] Error getting preapproval ${preapprovalId}:`, error?.message || error);
       throw error;
+    }
+  }
+
+  /**
+   * Update the status of an existing Preapproval (subscription) in Mercado Pago.
+   *
+   * @param {string} preapprovalId - MP Preapproval ID
+   * @param {'cancelled' | 'paused' | 'authorized'} status - Target status
+   * @returns {Promise<{id: string, status: string, raw: Object}>}
+   */
+  async updatePreapprovalStatus(preapprovalId, status) {
+    try {
+      if (!preapprovalId) {
+        throw new Error('preapprovalId is required');
+      }
+      const allowedStatuses = ['cancelled', 'paused', 'authorized'];
+      if (!allowedStatuses.includes(status)) {
+        throw new Error(`Invalid preapproval status "${status}". Must be one of: ${allowedStatuses.join(', ')}`);
+      }
+
+      console.log(`[MpSubscriptionService] Updating preapproval ${preapprovalId} status to: ${status}`);
+
+      const result = await this.preApprovalApi.update({
+        id: String(preapprovalId),
+        body: { status }
+      });
+
+      return {
+        id: result.id || String(preapprovalId),
+        status: result.status || status,
+        raw: result
+      };
+    } catch (error) {
+      console.error(`[MpSubscriptionService] Error updating preapproval ${preapprovalId}:`, error?.message || error);
+      throw error;
+    }
+  }
+
+  /**
+   * Search preapprovals (subscriptions) associated with a specific Preapproval Plan ID.
+   * Useful for manual synchronization when webhooks are not yet configured.
+   *
+   * @param {string} planId
+   * @returns {Promise<Array<Object>>}
+   */
+  async searchPreapprovalsByPlanId(planId) {
+    try {
+      if (!planId) return [];
+      console.log(`[MpSubscriptionService] Searching preapprovals for plan ID: ${planId}`);
+      const result = await this.preApprovalApi.search({
+        options: { preapproval_plan_id: String(planId) }
+      });
+      return result?.results || [];
+    } catch (error) {
+      console.error(`[MpSubscriptionService] Error searching preapprovals for plan ${planId}:`, error?.message || error);
+      return [];
+    }
+  }
+
+  /**
+   * Search payments by external_reference in Mercado Pago.
+   *
+   * @param {string} externalReference
+   * @returns {Promise<Array<Object>>}
+   */
+  async searchPaymentsByExternalReference(externalReference) {
+    try {
+      if (!externalReference) return [];
+      console.log(`[MpSubscriptionService] Searching payments for externalReference: ${externalReference}`);
+      const result = await this.paymentApi.search({
+        options: {
+          external_reference: String(externalReference),
+          sort: 'date_created',
+          criteria: 'desc'
+        }
+      });
+      return result?.results || [];
+    } catch (error) {
+      console.error(`[MpSubscriptionService] Error searching payments for ref ${externalReference}:`, error?.message || error);
+      return [];
     }
   }
 
@@ -124,7 +205,7 @@ export class MpSubscriptionService {
 
       return {
         status: result.status,
-        externalReference: result.external_reference || '',
+        externalReference: result.external_reference ? String(result.external_reference) : '',
         amount: result.transaction_amount || 0,
         raw: result
       };
@@ -137,7 +218,8 @@ export class MpSubscriptionService {
   /**
    * Validate the HMAC-SHA256 signature of an incoming webhook.
    * Uses x-signature header, x-request-id header, and data.id from body.
-   * FAIL-CLOSED: Returns false if any component is missing or mismatched.
+   * If webhookSecret is not configured, falls back to Direct-API verification mode
+   * (allowing the use case to verify the resource ID directly against Mercado Pago API).
    *
    * Format of x-signature header: ts=[timestamp],v1=[hash]
    * Manifest string format: id:[dataId];request-id:[xRequestId];ts:[ts];
@@ -158,12 +240,23 @@ export class MpSubscriptionService {
         return false;
       }
 
+      const dataId = body.data?.id || body.id;
+      if (!dataId) {
+        console.warn('[MpSubscriptionService] Signature validation failed: missing dataId');
+        return false;
+      }
+
+      // Direct-API verification fallback when MP_WEBHOOK_SECRET is not configured
+      if (!this.webhookSecret) {
+        console.log(`[MpSubscriptionService] Direct-API verification mode: allowing event for ID ${dataId} to be verified via Mercado Pago API.`);
+        return true;
+      }
+
       const signatureHeader = headers['x-signature'] || headers['X-Signature'];
       const xRequestId = headers['x-request-id'] || headers['X-Request-Id'];
-      const dataId = body.data?.id;
 
-      if (!signatureHeader || !xRequestId || !dataId) {
-        console.warn('[MpSubscriptionService] Signature validation failed: missing signatureHeader, xRequestId, or dataId');
+      if (!signatureHeader || !xRequestId) {
+        console.warn('[MpSubscriptionService] Signature validation failed: missing signatureHeader or xRequestId');
         return false;
       }
 

@@ -14,8 +14,6 @@ import {
   InputLabel,
   Select,
   MenuItem,
-  Snackbar,
-  Alert,
   Link,
   IconButton,
   Tooltip,
@@ -24,8 +22,13 @@ import {
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import SendIcon from '@mui/icons-material/Send';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import SyncIcon from '@mui/icons-material/Sync';
+import CancelIcon from '@mui/icons-material/Cancel';
+import PauseIcon from '@mui/icons-material/Pause';
 import { api } from '../../../infrastructure/api';
 import { EntityListCard } from '../../components/common/EntityListCard';
+import { useAppFeedback } from '../../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../../hooks/useResponsiveDialog';
 
 export interface MpSubscription {
   id: number;
@@ -79,13 +82,30 @@ export const MpSubscriptionsPage = () => {
   const [postInstance, setPostInstance] = useState('');
   const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
 
-  // Snackbar notifications
-  const [snackbarOpen, setSnackbarOpen] = useState(false);
-  const [snackbarMessage, setSnackbarMessage] = useState('');
-  const [snackbarSeverity, setSnackbarSeverity] = useState<'success' | 'error' | 'info'>('success');
+  // Sync & Cancel/Pause state
+  const [syncingId, setSyncingId] = useState<number | null>(null);
+  const [statusDialog, setStatusDialog] = useState<{
+    open: boolean;
+    subscription: MpSubscription | null;
+    targetStatus: 'cancelled' | 'paused';
+  }>({ open: false, subscription: null, targetStatus: 'cancelled' });
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  const { toast } = useAppFeedback();
+  const createDialogProps = useResponsiveDialog(modalOpen, () => {
+    if (!submitting) setModalOpen(false);
+  });
+  const postDialogProps = useResponsiveDialog(postDialogOpen, () => setPostDialogOpen(false));
+  const statusDialogProps = useResponsiveDialog(statusDialog.open, () => {
+    if (!updatingStatus) setStatusDialog({ open: false, subscription: null, targetStatus: 'cancelled' });
+  });
 
   useEffect(() => {
     fetchData();
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('status') === 'success') {
+      toast('El cliente completó el flujo de suscripción en Mercado Pago. Podés verificar el estado actualizado.', 'info');
+    }
   }, []);
 
   const fetchData = async () => {
@@ -125,9 +145,7 @@ export const MpSubscriptionsPage = () => {
   };
 
   const showSnackbar = (message: string, severity: 'success' | 'error' | 'info' = 'success') => {
-    setSnackbarMessage(message);
-    setSnackbarSeverity(severity);
-    setSnackbarOpen(true);
+    toast(message, severity);
   };
 
   const handleOpenModal = () => {
@@ -227,6 +245,62 @@ export const MpSubscriptionsPage = () => {
 
   const clientMap = clients.reduce<Record<number, Client>>((acc, c) => ({ ...acc, [c.id]: c }), {});
   const connectedInstances = instances.filter((i) => i.status === 'connected');
+
+  const handleSyncSubscription = async (item: MpSubscription) => {
+    setSyncingId(item.id);
+    try {
+      const res = await api.syncMpSubscription(item.id);
+      if (res?.success) {
+        const currentStatus = res.data?.currentStatus || res.data?.subscription?.status || item.status;
+        showSnackbar(`Estado verificado con Mercado Pago: ${currentStatus}`, 'success');
+        await fetchData();
+      } else {
+        showSnackbar(res?.error || 'No se pudo sincronizar el estado.', 'error');
+      }
+    } catch (error: any) {
+      console.error('[MpSubscriptionsPage] Error syncing subscription:', error);
+      showSnackbar(error?.response?.data?.error || error.message || 'Error al sincronizar con Mercado Pago.', 'error');
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
+  const handleOpenStatusDialog = (item: MpSubscription, targetStatus: 'cancelled' | 'paused') => {
+    setStatusDialog({ open: true, subscription: item, targetStatus });
+  };
+
+  const handleCloseStatusDialog = () => {
+    if (!updatingStatus) {
+      setStatusDialog({ open: false, subscription: null, targetStatus: 'cancelled' });
+    }
+  };
+
+  const handleConfirmStatusChange = async () => {
+    const { subscription, targetStatus } = statusDialog;
+    if (!subscription) return;
+
+    setUpdatingStatus(true);
+    try {
+      const res = await api.updateMpSubscriptionStatus(subscription.id, targetStatus);
+      if (res?.success) {
+        showSnackbar(
+          targetStatus === 'cancelled'
+            ? 'Suscripción cancelada correctamente.'
+            : 'Suscripción pausada correctamente.',
+          'success'
+        );
+        setStatusDialog({ open: false, subscription: null, targetStatus: 'cancelled' });
+        await fetchData();
+      } else {
+        showSnackbar(res?.error || 'Error al actualizar la suscripción.', 'error');
+      }
+    } catch (error: any) {
+      console.error('[MpSubscriptionsPage] Error updating subscription status:', error);
+      showSnackbar(error?.response?.data?.error || error.message || 'Error al actualizar el estado.', 'error');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
 
   const getStatusChip = (status: string) => {
     switch (status) {
@@ -336,6 +410,44 @@ export const MpSubscriptionsPage = () => {
         data={subscriptions}
         keyField="id"
         onRefresh={fetchData}
+        extraActions={(item: MpSubscription) => (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Tooltip title="Verificar Estado en Mercado Pago">
+              <span>
+                <IconButton
+                  size="small"
+                  color="primary"
+                  onClick={() => handleSyncSubscription(item)}
+                  disabled={syncingId === item.id}
+                >
+                  {syncingId === item.id ? <CircularProgress size={18} /> : <SyncIcon fontSize="small" />}
+                </IconButton>
+              </span>
+            </Tooltip>
+            {item.status === 'authorized' && (
+              <Tooltip title="Pausar Suscripción">
+                <IconButton
+                  size="small"
+                  color="warning"
+                  onClick={() => handleOpenStatusDialog(item, 'paused')}
+                >
+                  <PauseIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+            {(item.status === 'authorized' || item.status === 'pending' || item.status === 'paused') && (
+              <Tooltip title="Cancelar Suscripción">
+                <IconButton
+                  size="small"
+                  color="error"
+                  onClick={() => handleOpenStatusDialog(item, 'cancelled')}
+                >
+                  <CancelIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Box>
+        )}
         renderExpandedContent={(item: MpSubscription) => (
           <Box sx={{ p: 2 }}>
             <Typography variant="body2" sx={{ mb: 1 }}>
@@ -350,7 +462,7 @@ export const MpSubscriptionsPage = () => {
             <Typography variant="body2" sx={{ mb: 1 }}>
               <strong>Referencia Externa:</strong> {item.externalReference || '-'}
             </Typography>
-            <Typography variant="body2">
+            <Typography variant="body2" sx={{ mb: 2 }}>
               <strong>Link de Pago (initPoint):</strong>{' '}
               {item.initPoint ? (
                 <Link
@@ -366,6 +478,41 @@ export const MpSubscriptionsPage = () => {
                 '-'
               )}
             </Typography>
+
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+              <Button
+                variant="outlined"
+                size="small"
+                color="primary"
+                startIcon={syncingId === item.id ? <CircularProgress size={16} /> : <SyncIcon />}
+                onClick={() => handleSyncSubscription(item)}
+                disabled={syncingId === item.id}
+              >
+                Verificar Estado
+              </Button>
+              {item.status === 'authorized' && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  color="warning"
+                  startIcon={<PauseIcon />}
+                  onClick={() => handleOpenStatusDialog(item, 'paused')}
+                >
+                  Pausar Suscripción
+                </Button>
+              )}
+              {(item.status === 'authorized' || item.status === 'pending' || item.status === 'paused') && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  color="error"
+                  startIcon={<CancelIcon />}
+                  onClick={() => handleOpenStatusDialog(item, 'cancelled')}
+                >
+                  Cancelar Suscripción
+                </Button>
+              )}
+            </Box>
           </Box>
         )}
         loading={loading}
@@ -373,7 +520,7 @@ export const MpSubscriptionsPage = () => {
       />
 
       {/* Modal: Crear Plan de Suscripción */}
-      <Dialog open={modalOpen} onClose={handleCloseModal} fullWidth maxWidth="sm">
+      <Dialog {...createDialogProps} open={modalOpen} onClose={handleCloseModal} fullWidth maxWidth="sm">
         <DialogTitle>Crear Plan de Suscripción</DialogTitle>
         <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <Autocomplete
@@ -423,6 +570,7 @@ export const MpSubscriptionsPage = () => {
 
       {/* Post-creation Dialog */}
       <Dialog
+        {...postDialogProps}
         open={postDialogOpen}
         onClose={() => setPostDialogOpen(false)}
         fullWidth
@@ -516,21 +664,41 @@ export const MpSubscriptionsPage = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Snackbar notification */}
-      <Snackbar
-        open={snackbarOpen}
-        autoHideDuration={4000}
-        onClose={() => setSnackbarOpen(false)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      {/* Confirm Cancel / Pause Dialog */}
+      <Dialog
+        {...statusDialogProps}
+        open={statusDialog.open}
+        onClose={handleCloseStatusDialog}
+        fullWidth
+        maxWidth="xs"
       >
-        <Alert
-          onClose={() => setSnackbarOpen(false)}
-          severity={snackbarSeverity}
-          sx={{ width: '100%' }}
-        >
-          {snackbarMessage}
-        </Alert>
-      </Snackbar>
+        <DialogTitle>
+          {statusDialog.targetStatus === 'cancelled'
+            ? 'Cancelar Suscripción'
+            : 'Pausar Suscripción'}
+        </DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2">
+            {statusDialog.targetStatus === 'cancelled'
+              ? `¿Estás seguro de que deseás cancelar la suscripción #${statusDialog.subscription?.id} (${statusDialog.subscription?.reason || ''})? Esta acción detendrá los cobros recurrentes en Mercado Pago.`
+              : `¿Deseás pausar temporalmente la suscripción #${statusDialog.subscription?.id} (${statusDialog.subscription?.reason || ''}) en Mercado Pago?`}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCloseStatusDialog} disabled={updatingStatus}>
+            Volver
+          </Button>
+          <Button
+            variant="contained"
+            color={statusDialog.targetStatus === 'cancelled' ? 'error' : 'warning'}
+            onClick={handleConfirmStatusChange}
+            disabled={updatingStatus}
+            startIcon={updatingStatus ? <CircularProgress size={16} /> : undefined}
+          >
+            {statusDialog.targetStatus === 'cancelled' ? 'Confirmar Cancelación' : 'Confirmar Pausa'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

@@ -14,13 +14,13 @@ import {
     Box,
     Typography,
     InputAdornment,
-    Alert,
-    Snackbar,
-    Alert as MuiAlert
+    Alert
 } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import { api } from '../../infrastructure/api';
+import { useAppFeedback } from '../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../hooks/useResponsiveDialog';
 
 interface RuleCreateModalProps {
     open: boolean;
@@ -51,11 +51,8 @@ export const RuleCreateModal: React.FC<RuleCreateModalProps> = ({ open, onClose,
     const [templates, setTemplates] = useState<Template[]>([]);
     const [activeRuleCount, setActiveRuleCount] = useState<number | null>(null);
 
-    const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
-        open: false,
-        message: '',
-        severity: 'success'
-    });
+    const { toast } = useAppFeedback();
+    const dialogProps = useResponsiveDialog(open, onClose);
 
     useEffect(() => {
         if (open) {
@@ -90,7 +87,7 @@ export const RuleCreateModal: React.FC<RuleCreateModalProps> = ({ open, onClose,
                 api.listInstances(),
                 api.getTemplates()
             ]);
-            
+
             if (instancesRes && !instancesRes.error) {
                 const connectedInstances = instancesRes.data.filter((i: Instance) => i.status === 'connected');
                 setInstances(connectedInstances);
@@ -148,15 +145,14 @@ export const RuleCreateModal: React.FC<RuleCreateModalProps> = ({ open, onClose,
         } catch (err: any) {
             console.error(err);
             const msg = err.response?.data?.error || 'Error al crear la regla.';
-            setSnackbar({ open: true, message: msg, severity: 'error' });
+            toast(msg, 'error');
         }
     };
 
-    const closeSnackbar = () => setSnackbar(prev => ({ ...prev, open: false }));
     const selectedTemplateData = templates.find(t => t.id === templateId);
 
     return (
-        <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+        <Dialog {...dialogProps} open={open} onClose={onClose} fullWidth maxWidth="sm">
             <DialogTitle>Nueva Regla de Auto-Respuesta</DialogTitle>
             <DialogContent dividers>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, pt: 1 }}>
@@ -253,17 +249,6 @@ export const RuleCreateModal: React.FC<RuleCreateModalProps> = ({ open, onClose,
                 <Button onClick={onClose} color="inherit">Cancelar</Button>
                 <Button onClick={handleSave} variant="contained" color="primary" disabled={!isFormValid}>Guardar Regla</Button>
             </DialogActions>
-
-            <Snackbar
-                open={snackbar.open}
-                autoHideDuration={6000}
-                onClose={closeSnackbar}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-            >
-                <MuiAlert onClose={closeSnackbar} severity={snackbar.severity} sx={{ width: '100%' }}>
-                    {snackbar.message}
-                </MuiAlert>
-            </Snackbar>
         </Dialog>
     );
 };

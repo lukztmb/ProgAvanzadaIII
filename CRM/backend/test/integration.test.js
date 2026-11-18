@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
+import jwt from 'jsonwebtoken';
 import FormData from 'form-data';
+import { ContactRepository } from '../src/infrastructure/repositories/ContactRepository.js';
+import { TemplateRepository } from '../src/infrastructure/repositories/TemplateRepository.js';
+import { ScheduleRepository } from '../src/infrastructure/repositories/ScheduleRepository.js';
+import { AutoReplyRuleRepository } from '../src/infrastructure/repositories/AutoReplyRuleRepository.js';
 
 // Mock BaileysClient
 class MockBaileysClient {
@@ -26,15 +31,24 @@ test('Integration Test: Export and Import Services', async (t) => {
   const dummyContactsCSV = `id;name;number;info\n1;Test User;+14155552671;Test Info\n2;Another User;+14155552672;Info 2\n`;
   fs.writeFileSync(path.join(baseDataDir, 'contacts.csv'), dummyContactsCSV);
 
-  // 3. Start Server
+  // 3. Start Server with CSV repositories and JWT auth token
   const { createServer } = await import('../src/infrastructure/web/server.js');
-  const app = createServer(new MockBaileysClient());
+  const repos = {
+    contactRepo: new ContactRepository(baseDataDir),
+    templateRepo: new TemplateRepository(baseDataDir),
+    scheduleRepo: new ScheduleRepository(baseDataDir),
+    ruleRepo: new AutoReplyRuleRepository(baseDataDir)
+  };
+  const app = createServer(new MockBaileysClient(), null, repos);
   const server = app.listen(0); // random port
   const port = server.address().port;
   const baseUrl = `http://localhost:${port}`;
+  const secret = process.env.JWT_SECRET || 'crm-whatsapp-mvp-super-secret-key';
+  const authToken = jwt.sign({ username: 'admin' }, secret, { expiresIn: '1h' });
+  const authHeaders = { Authorization: `Bearer ${authToken}` };
 
   await t.test('Export contacts should return the consumed data and save to test-data-exported', async () => {
-    const res = await fetch(`${baseUrl}/backup/export?type=contacts`);
+    const res = await fetch(`${baseUrl}/backup/export?type=contacts`, { headers: authHeaders });
     assert.strictEqual(res.status, 200, 'Export request should succeed');
     
     const text = await res.text();
@@ -59,7 +73,12 @@ test('Integration Test: Export and Import Services', async (t) => {
 
     // Await fetch with form-data
     const { statusCode, body } = await new Promise((resolve, reject) => {
-      formData.submit(`${baseUrl}/backup/import`, (err, res) => {
+      formData.submit({
+        host: 'localhost',
+        port,
+        path: '/backup/import',
+        headers: authHeaders
+      }, (err, res) => {
         if (err) {
           fileStream.destroy();
           reject(err);
@@ -83,14 +102,14 @@ test('Integration Test: Export and Import Services', async (t) => {
   });
 
   await t.test('Export templates should succeed with default headers even when file is uninitialized', async () => {
-    const res = await fetch(`${baseUrl}/backup/export?type=templates`);
+    const res = await fetch(`${baseUrl}/backup/export?type=templates`, { headers: authHeaders });
     assert.strictEqual(res.status, 200, 'Export templates should succeed');
     const text = await res.text();
     assert.ok(text.includes('id;name;template'), 'Templates CSV should contain header row');
   });
 
   await t.test('Export schedules should succeed with default headers even when file is uninitialized', async () => {
-    const res = await fetch(`${baseUrl}/backup/export?type=schedules`);
+    const res = await fetch(`${baseUrl}/backup/export?type=schedules`, { headers: authHeaders });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.headers.get('content-type'), 'text/csv; charset=utf-8');
     const text = await res.text();
@@ -98,7 +117,7 @@ test('Integration Test: Export and Import Services', async (t) => {
   });
 
   await t.test('Export rules should succeed with default headers even when file is uninitialized', async () => {
-    const res = await fetch(`${baseUrl}/backup/export?type=rules`);
+    const res = await fetch(`${baseUrl}/backup/export?type=rules`, { headers: authHeaders });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.headers.get('content-type'), 'text/csv; charset=utf-8');
     const text = await res.text();
@@ -106,7 +125,7 @@ test('Integration Test: Export and Import Services', async (t) => {
   });
 
   await t.test('Export type=all should return unified CSV with section headers', async () => {
-    const res = await fetch(`${baseUrl}/backup/export?type=all`);
+    const res = await fetch(`${baseUrl}/backup/export?type=all`, { headers: authHeaders });
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.headers.get('content-type'), 'text/csv; charset=utf-8');
     const text = await res.text();
@@ -117,7 +136,7 @@ test('Integration Test: Export and Import Services', async (t) => {
   });
 
   await t.test('Export invalid type should return 400 Bad Request', async () => {
-    const res = await fetch(`${baseUrl}/backup/export?type=unsupported`);
+    const res = await fetch(`${baseUrl}/backup/export?type=unsupported`, { headers: authHeaders });
     assert.strictEqual(res.status, 400);
     const json = await res.json();
     assert.strictEqual(json.success, false);
@@ -125,7 +144,7 @@ test('Integration Test: Export and Import Services', async (t) => {
   });
 
   await t.test('Export missing type should return 400 Bad Request', async () => {
-    const res = await fetch(`${baseUrl}/backup/export`);
+    const res = await fetch(`${baseUrl}/backup/export`, { headers: authHeaders });
     assert.strictEqual(res.status, 400);
     const json = await res.json();
     assert.strictEqual(json.success, false);

@@ -11,8 +11,8 @@ export class PaymentGatewayFactory {
     switch (provider) {
       case 'mercadopago':
         return new MercadoPagoService({
-          accessToken: process.env.MP_ACCESS_TOKEN,
-          webhookSecret: process.env.MP_WEBHOOK_SECRET
+          accessToken: process.env.MP_ACCESS_TOKEN || process.env.MERCADOPAGO_ACCESS_TOKEN,
+          webhookSecret: process.env.MP_WEBHOOK_SECRET || process.env.MERCADOPAGO_WEBHOOK_SECRET
         });
       case 'pagos360':
         return new Pagos360Service({

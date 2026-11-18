@@ -15,6 +15,8 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { api } from '../../../infrastructure/api';
 import { EntityListCard } from '../../components/common/EntityListCard';
 import { AddButton } from '../../components/common/AddButton';
+import { useAppFeedback } from '../../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../../hooks/useResponsiveDialog';
 
 interface Contact {
   id: number;
@@ -38,6 +40,9 @@ export const ContactsPage = () => {
   const [phoneError, setPhoneError] = useState('');
   const [phoneSuccess, setPhoneSuccess] = useState(false);
   const [formattedPhone, setFormattedPhone] = useState('');
+
+  const { confirm, toast } = useAppFeedback();
+  const dialogProps = useResponsiveDialog(dialogOpen, () => setDialogOpen(false));
 
   // ---------- Data fetching ----------
   const fetchContacts = async () => {
@@ -108,24 +113,36 @@ export const ContactsPage = () => {
       const payload = { name, number: formattedPhone, info };
       if (editingContact) {
         await api.updateContact(editingContact.id, payload);
+        toast('Contacto actualizado correctamente.', 'success');
       } else {
         await api.createContact(payload);
+        toast('Contacto creado correctamente.', 'success');
       }
       setDialogOpen(false);
       resetForm();
       fetchContacts();
     } catch (err) {
       console.error(err);
+      toast('Error al guardar el contacto.', 'error');
     }
   };
 
   const handleDelete = async (contact: Contact) => {
-    if (!confirm(`¿Seguro que deseas eliminar el contacto "${contact.name}"?`)) return;
+    const confirmed = await confirm({
+      header: 'Eliminar contacto',
+      message: `¿Seguro que deseas eliminar el contacto "${contact.name}"?`,
+      confirmText: 'Eliminar',
+      cancelText: 'Cancelar',
+      destructive: true
+    });
+    if (!confirmed) return;
     try {
       await api.deleteContact(contact.id);
       fetchContacts();
+      toast('Contacto eliminado correctamente.', 'success');
     } catch (err) {
       console.error(err);
+      toast('Error al eliminar el contacto.', 'error');
     }
   };
 
@@ -172,6 +189,7 @@ export const ContactsPage = () => {
 
       {/* ---------- Create / Edit Contact Dialog ---------- */}
       <Dialog
+        {...dialogProps}
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
         fullWidth

@@ -51,9 +51,10 @@ export class CreatePreapprovalPlan {
         throw new Error(`Client not found with ID: ${clientId}`);
       }
 
-      // 2. Build backUrl from CALLBACK_BASE_URL env var
-      const baseUrl = process.env.CALLBACK_BASE_URL || 'http://localhost:3333';
-      const backUrl = `${baseUrl}/api/v1/callbacks/mercadopago`;
+      // 2. Build backUrl from FRONTEND_URL env var (decoupled from backend webhook URL)
+      const rawFrontendUrl = process.env.FRONTEND_URL || 'http://localhost';
+      const frontendUrl = rawFrontendUrl.split(',')[0].trim().replace(/\/+$/, '');
+      const backUrl = `${frontendUrl}/cobranzas/mercadopago?status=success`;
 
       // 3. Use externalReference = clientId.toString()
       const externalReference = clientId.toString();

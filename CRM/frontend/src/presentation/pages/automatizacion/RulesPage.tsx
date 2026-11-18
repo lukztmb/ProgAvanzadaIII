@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Box, Typography, IconButton, Tooltip, Chip, Snackbar, Alert as MuiAlert } from '@mui/material';
+import { Box, Typography, IconButton, Tooltip, Chip } from '@mui/material';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import PauseIcon from '@mui/icons-material/Pause';
 import { api } from '../../../infrastructure/api';
 import { EntityListCard } from '../../components/common/EntityListCard';
 import { AddButton } from '../../components/common/AddButton';
 import { RuleCreateModal } from '../../components/RuleCreateModal';
+import { useAppFeedback } from '../../hooks/useAppFeedback';
 
 interface Rule {
     id: number;
@@ -23,11 +24,7 @@ export const RulesPage = () => {
     const [rules, setRules] = useState<Rule[]>([]);
     const [loading, setLoading] = useState(false);
     const [modalOpen, setModalOpen] = useState(false);
-    const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
-        open: false,
-        message: '',
-        severity: 'success'
-    });
+    const { confirm, toast } = useAppFeedback();
 
     const fetchRules = async () => {
         setLoading(true);
@@ -36,7 +33,7 @@ export const RulesPage = () => {
             if (res.success) setRules(res.data);
         } catch (err: any) {
             console.error(err);
-            setSnackbar({ open: true, message: 'Error al cargar las reglas.', severity: 'error' });
+            toast('Error al cargar las reglas.', 'error');
         }
         setLoading(false);
     };
@@ -49,27 +46,32 @@ export const RulesPage = () => {
         try {
             await api.toggleRule(rule.id);
             fetchRules();
-            setSnackbar({ open: true, message: 'Estado de la regla actualizado.', severity: 'success' });
+            toast('Estado de la regla actualizado.', 'success');
         } catch (err: any) {
             console.error(err);
             const msg = err.response?.data?.error || 'Error al cambiar estado de la regla.';
-            setSnackbar({ open: true, message: msg, severity: 'error' });
+            toast(msg, 'error');
         }
     };
 
     const handleDelete = async (rule: Rule) => {
-        if (!confirm('¿Seguro que deseas eliminar esta regla?')) return;
+        const confirmed = await confirm({
+            header: 'Eliminar regla',
+            message: `¿Seguro que deseas eliminar la regla "${rule.name}"?`,
+            confirmText: 'Eliminar',
+            cancelText: 'Cancelar',
+            destructive: true
+        });
+        if (!confirmed) return;
         try {
             await api.deleteRule(rule.id);
             fetchRules();
-            setSnackbar({ open: true, message: 'Regla eliminada correctamente.', severity: 'success' });
+            toast('Regla eliminada correctamente.', 'success');
         } catch (err: any) {
             console.error(err);
-            setSnackbar({ open: true, message: 'Error al eliminar la regla.', severity: 'error' });
+            toast('Error al eliminar la regla.', 'error');
         }
     };
-
-    const closeSnackbar = () => setSnackbar(prev => ({ ...prev, open: false }));
 
     const columns = [
         {
@@ -166,21 +168,10 @@ export const RulesPage = () => {
                     onClose={() => setModalOpen(false)}
                     onCreated={() => {
                         fetchRules();
-                        setSnackbar({ open: true, message: 'Regla creada correctamente.', severity: 'success' });
+                        toast('Regla creada correctamente.', 'success');
                     }}
                 />
             )}
-
-            <Snackbar
-                open={snackbar.open}
-                autoHideDuration={6000}
-                onClose={closeSnackbar}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-            >
-                <MuiAlert onClose={closeSnackbar} severity={snackbar.severity} sx={{ width: '100%' }}>
-                    {snackbar.message}
-                </MuiAlert>
-            </Snackbar>
         </Box>
     );
 };

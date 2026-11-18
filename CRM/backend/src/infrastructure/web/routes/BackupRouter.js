@@ -70,7 +70,7 @@ export function createBackupRouter(contactRepo, templateRepo, scheduleRepo, rule
 
       const validTypes = ['contacts', 'templates', 'schedules', 'rules', 'all'];
       if (!validTypes.includes(type)) {
-        return res.status(400).json({ success: false, error: 'Invalid type. Supported: contacts, templates, schedules, rules, all.' });
+        return res.status(400).json({ success: false, error: 'Invalid type parameter. Supported: contacts, templates, schedules, rules, all.' });
       }
 
       const repoMap = {
@@ -86,7 +86,7 @@ export function createBackupRouter(contactRepo, templateRepo, scheduleRepo, rule
           return headers.map(h => {
             const val = entity[h] ?? '';
             const str = String(val);
-            if (str.includes(';') || str.includes('"') || str.includes('\n')) {
+            if (str.includes(';') || str.includes(',') || str.includes('"') || str.includes('\n')) {
               return '"' + str.replace(/"/g, '""') + '"';
             }
             return str;

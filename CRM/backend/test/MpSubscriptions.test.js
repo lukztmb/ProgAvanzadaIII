@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { Subscription } from '../src/domain/entities/Subscription.js';
 import { MpSubscriptionService } from '../src/infrastructure/payments/MpSubscriptionService.js';
 import { CreatePreapprovalPlan } from '../src/application/usecases/CreatePreapprovalPlan.js';
+import { CancelMpSubscription } from '../src/application/usecases/CancelMpSubscription.js';
 import { ProcessMpSubscriptionWebhook } from '../src/application/usecases/ProcessMpSubscriptionWebhook.js';
 
 test('Subscription Entity - Validation and Instantiation', () => {
@@ -116,6 +117,57 @@ test('MpSubscriptionService - Webhook HMAC-SHA256 Signature Validation', () => {
   // 3. Should reject missing headers (fail-closed)
   assert.strictEqual(service.validateWebhookSignature({}, validBody), false);
   assert.strictEqual(service.validateWebhookSignature(validHeaders, {}), false);
+
+  // 4. Should operate in Direct-API verification mode when webhookSecret is omitted / null
+  const apiKeyOnlyService = new MpSubscriptionService({
+    accessToken: 'TEST-TOKEN-ONLY'
+  });
+  assert.strictEqual(apiKeyOnlyService.webhookSecret, null);
+  assert.strictEqual(apiKeyOnlyService.validateWebhookSignature({}, validBody), true);
+  assert.strictEqual(apiKeyOnlyService.validateWebhookSignature({}, {}), false);
+});
+
+test('CancelMpSubscription Use Case - Cancel and Pause Lifecycle', async () => {
+  let subRecord = {
+    id: 7,
+    clientId: 10,
+    mpPreapprovalPlanId: 'plan_777',
+    mpPreapprovalId: 'preapp_777',
+    status: 'authorized',
+    reason: 'Abono Mensual',
+    amount: 12000,
+    externalReference: '10'
+  };
+
+  const mockSubscriptionRepo = {
+    findById: async (id) => (id === 7 ? subRecord : null),
+    update: async (id, data) => {
+      subRecord = { ...subRecord, ...data };
+      return subRecord;
+    }
+  };
+
+  let mpUpdatedWith = null;
+  const mockMpService = {
+    updatePreapprovalStatus: async (preapprovalId, status) => {
+      mpUpdatedWith = { preapprovalId, status };
+      return { id: preapprovalId, status };
+    }
+  };
+
+  const cancelUC = new CancelMpSubscription(mockSubscriptionRepo, mockMpService);
+
+  // Pause subscription
+  const pauseRes = await cancelUC.execute({ subscriptionId: 7, status: 'paused' });
+  assert.strictEqual(pauseRes.changed, true);
+  assert.strictEqual(pauseRes.subscription.status, 'paused');
+  assert.deepStrictEqual(mpUpdatedWith, { preapprovalId: 'preapp_777', status: 'paused' });
+
+  // Cancel subscription
+  const cancelRes = await cancelUC.execute({ subscriptionId: 7, status: 'cancelled' });
+  assert.strictEqual(cancelRes.changed, true);
+  assert.strictEqual(cancelRes.subscription.status, 'cancelled');
+  assert.deepStrictEqual(mpUpdatedWith, { preapprovalId: 'preapp_777', status: 'cancelled' });
 });
 
 test('CreatePreapprovalPlan Use Case - Execution and Persistence', async () => {

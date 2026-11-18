@@ -18,8 +18,10 @@ export class CreatePaymentLink {
     const gateway = PaymentGatewayFactory.create(provider);
     const idempotencyKey = crypto.randomUUID();
 
-    const baseUrl = process.env.CALLBACK_BASE_URL || 'http://localhost:3333';
-    const callbackUrl = `${baseUrl}/api/v1/callbacks/${provider}`;
+    const rawFrontendUrl = process.env.FRONTEND_URL || 'http://localhost';
+    const frontendUrl = rawFrontendUrl.split(',')[0].trim().replace(/\/+$/, '');
+    const callbackBaseUrl = (process.env.CALLBACK_BASE_URL || '').trim().replace(/\/+$/, '');
+    const callbackUrl = callbackBaseUrl ? `${callbackBaseUrl}/api/v1/callbacks/${provider}` : `${frontendUrl}/cobranzas/pagos`;
 
     const gatewayResponse = await gateway.createPaymentLink({
       amount,
@@ -27,6 +29,8 @@ export class CreatePaymentLink {
       description,
       externalReference: idempotencyKey,
       payerEmail: client.email || '',
+      frontendUrl,
+      callbackBaseUrl,
       callbackUrl
     });
 

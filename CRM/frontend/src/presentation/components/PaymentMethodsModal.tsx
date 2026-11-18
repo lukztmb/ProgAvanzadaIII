@@ -7,6 +7,8 @@ import {
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { api } from '../../infrastructure/api';
+import { useAppFeedback } from '../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../hooks/useResponsiveDialog';
 
 interface PaymentMethodsModalProps {
   open: boolean;
@@ -24,6 +26,9 @@ export const PaymentMethodsModal: React.FC<PaymentMethodsModalProps> = ({ open, 
   const [provider, setProvider] = useState('pagos360');
   const [token, setToken] = useState('');
   const [adding, setAdding] = useState(false);
+
+  const { confirm, toast } = useAppFeedback();
+  const dialogProps = useResponsiveDialog(open, onClose);
 
   useEffect(() => {
     if (open && clientId) {
@@ -71,18 +76,29 @@ export const PaymentMethodsModal: React.FC<PaymentMethodsModalProps> = ({ open, 
   };
 
   const handleDelete = async (id: number) => {
-    if (!window.confirm('¿Eliminar este método de pago?')) return;
+    const confirmed = await confirm({
+      header: 'Eliminar método de pago',
+      message: '¿Eliminar este método de pago?',
+      confirmText: 'Eliminar',
+      cancelText: 'Cancelar',
+      destructive: true
+    });
+    if (!confirmed) return;
     try {
       const res = await api.deletePaymentMethod(id);
-      if (res.success) fetchMethods();
-      else setError(res.error || 'Error eliminando');
+      if (res.success) {
+        fetchMethods();
+        toast('Método de pago eliminado.', 'success');
+      } else {
+        setError(res.error || 'Error eliminando');
+      }
     } catch (err: any) {
       setError(err.message);
     }
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog {...dialogProps} open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Gestión de Pagos / CBU</DialogTitle>
       <DialogContent dividers>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}

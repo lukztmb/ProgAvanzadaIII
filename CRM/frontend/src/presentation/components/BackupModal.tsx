@@ -5,7 +5,12 @@ import {
   Select, MenuItem, InputLabel, FormControl, IconButton, Tooltip
 } from '@mui/material';
 import SaveAltIcon from '@mui/icons-material/SaveAlt';
+import { Capacitor } from '@capacitor/core';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { api } from '../../infrastructure/api';
+import { useResponsiveDialog } from '../hooks/useResponsiveDialog';
+import { notifyAgendasChanged } from '../hooks/useScheduleNotifications';
 
 interface BackupModalProps {
   open: boolean;
@@ -35,6 +40,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
   
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error', message: string } | null>(null);
+  const dialogProps = useResponsiveDialog(open, onClose);
 
   const entities: EntityOption[] = [
     { type: 'contacts', label: 'Contactos', filename: 'contacts.csv', checked: exportContacts, setChecked: setExportContacts },
@@ -45,7 +51,40 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
 
   const downloadCSV = async (type: ExportableEntity, filename: string) => {
     const rawData = await api.exportData(type);
-    const blob = new Blob([rawData], { type: 'text/csv;charset=utf-8;' });
+    const blob = rawData instanceof Blob ? rawData : new Blob([rawData], { type: 'text/csv;charset=utf-8;' });
+
+    if (Capacitor.isNativePlatform()) {
+      const csvText = await blob.text();
+
+      // Persist in Documents/warap (best effort) and Cache (for Share intent)
+      try {
+        await Filesystem.writeFile({
+          path: `warap/${filename}`,
+          data: csvText,
+          directory: Directory.Documents,
+          encoding: Encoding.UTF8,
+          recursive: true
+        });
+      } catch {
+        // Ignore if Documents is restricted on older Android versions
+      }
+
+      const cachedFile = await Filesystem.writeFile({
+        path: filename,
+        data: csvText,
+        directory: Directory.Cache,
+        encoding: Encoding.UTF8
+      });
+
+      await Share.share({
+        title: filename,
+        text: `Respaldo CSV (${filename})`,
+        url: cachedFile.uri,
+        dialogTitle: 'Guardar o compartir respaldo CSV'
+      });
+      return;
+    }
+
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -132,9 +171,12 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
       setFeedback(null);
       const res = await api.importData(importFile, importType);
       if (res.success) {
-        setFeedback({ type: 'success', message: `Importación completada: ${res.data?.upserted || 0} registros actualizados/insertados.` });
+        setFeedback({ type: 'success', message: res.message || `Importación completada exitosamente.` });
         setImportFile(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
+        if (importType === 'schedules' || importType === 'all') {
+          notifyAgendasChanged();
+        }
         if (onImportSuccess) onImportSuccess();
       } else {
         setFeedback({ type: 'error', message: res.error || 'Error al importar archivo.' });
@@ -150,7 +192,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
   const hasAnySelected = entities.some(e => e.checked);
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog {...dialogProps} open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>💾 Exportar / Importar Datos (CSV)</DialogTitle>
       <DialogContent dividers>
         

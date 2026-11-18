@@ -16,6 +16,8 @@ import {
 } from '@mui/material';
 import { api } from '../../infrastructure/api';
 import { computeNextSendDate } from '../../infrastructure/dateUtils';
+import { useAppFeedback } from '../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../hooks/useResponsiveDialog';
 
 interface Contact {
   id: number;
@@ -38,7 +40,7 @@ interface ScheduleModalProps {
   open: boolean;
   onClose: () => void;
   onSave: () => void;
-  scheduleToEdit?: any; // If null, it's a creation
+  scheduleToEdit?: any;
 }
 
 export const ScheduleModal: React.FC<ScheduleModalProps> = ({ open, onClose, onSave, scheduleToEdit }) => {
@@ -52,11 +54,11 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({ open, onClose, onS
   const [intervalDays, setIntervalDays] = useState<number | ''>('');
   const [startDate, setStartDate] = useState('');
   const [templateId, setTemplateId] = useState<number | ''>('');
-  
-  // Computed nextSendDate
   const [nextSendDate, setNextSendDate] = useState('');
 
-  // Load data on mount
+  const { toast } = useAppFeedback();
+  const dialogProps = useResponsiveDialog(open, onClose);
+
   useEffect(() => {
     if (open) {
       fetchDropdownData();
@@ -65,7 +67,6 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({ open, onClose, onS
         setIntervalDays(scheduleToEdit.intervalDays);
         setStartDate(scheduleToEdit.startDate);
         setTemplateId(scheduleToEdit.templateId);
-        // We will set selectedContact after contacts are loaded
       } else {
         resetForm();
       }
@@ -89,12 +90,12 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({ open, onClose, onS
       }
       if (templatesRes.success) setTemplates(templatesRes.data);
       if (instancesRes && !instancesRes.error) {
-        // Filter only connected instances
         const connectedInstances = instancesRes.data.filter((i: Instance) => i.status === 'connected');
         setInstances(connectedInstances);
       }
     } catch (err) {
       console.error('Error fetching dropdown data', err);
+      toast('Error al cargar datos del formulario.', 'error');
     }
   };
 
@@ -114,10 +115,8 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({ open, onClose, onS
     return `${day}/${month}/${today.getFullYear()}`;
   };
 
-  // Recompute nextSendDate when startDate or intervalDays change
   useEffect(() => {
     if (startDate && intervalDays && typeof intervalDays === 'number' && intervalDays >= 1) {
-      // Basic validation for DD/MM/YYYY
       const regex = /^(0[1-9]|[12][0-9]|3[01])\/(0[1-9]|1[012])\/(19|20)\d\d$/;
       if (regex.test(startDate)) {
         const computed = computeNextSendDate(startDate, intervalDays);
@@ -132,13 +131,13 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({ open, onClose, onS
 
   const handleSave = async () => {
     if (!selectedContact || !instanceKey || !intervalDays || !startDate || !templateId) {
-      alert("Por favor completa todos los campos.");
+      toast('Por favor completá todos los campos.', 'warning');
       return;
     }
-    
+
     if (nextSendDate === 'Fecha inválida') {
-       alert("El formato de la fecha de inicio es inválido. Usa DD/MM/AAAA.");
-       return;
+      toast('El formato de la fecha de inicio es inválido. Usá DD/MM/AAAA.', 'error');
+      return;
     }
 
     const payload = {
@@ -152,26 +151,26 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({ open, onClose, onS
     try {
       if (scheduleToEdit) {
         await api.updateSchedule(scheduleToEdit.id, payload);
+        toast('Agenda actualizada correctamente.', 'success');
       } else {
         await api.createSchedule(payload);
+        toast('Agenda creada correctamente.', 'success');
       }
       onSave();
       onClose();
     } catch (err) {
       console.error('Error saving schedule', err);
-      alert("Hubo un error al guardar la programación.");
+      toast('Hubo un error al guardar la programación.', 'error');
     }
   };
 
-  // Pre-visualización del template seleccionado
   const selectedTemplateData = templates.find(t => t.id === templateId);
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog {...dialogProps} open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>{scheduleToEdit ? 'Editar Programación' : 'Configurar Nuevo Envío'}</DialogTitle>
       <DialogContent dividers>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, pt: 1 }}>
-          
           <Autocomplete
             options={contacts}
             getOptionLabel={(option) => `${option.name} (+${option.number})`}
@@ -193,36 +192,36 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({ open, onClose, onS
                 </MenuItem>
               ))}
               {instances.length === 0 && (
-                 <MenuItem disabled value="">No hay instancias conectadas</MenuItem>
+                <MenuItem disabled value="">No hay instancias conectadas</MenuItem>
               )}
             </Select>
           </FormControl>
 
-          <Box sx={{ display: 'flex', gap: 2 }}>
-             <TextField 
-                label="Intervalo (días)"
-                type="number"
-                required
-                fullWidth
-                slotProps={{ htmlInput: { min: 1 } }}
-                value={intervalDays}
-                onChange={(e) => setIntervalDays(e.target.value === '' ? '' : Number(e.target.value))}
-             />
-             <TextField 
-                label="Fecha Inicial (DD/MM/AAAA)"
-                required
-                fullWidth
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-             />
+          <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2 }}>
+            <TextField
+              label="Intervalo (días)"
+              type="number"
+              required
+              fullWidth
+              slotProps={{ htmlInput: { min: 1 } }}
+              value={intervalDays}
+              onChange={(e) => setIntervalDays(e.target.value === '' ? '' : Number(e.target.value))}
+            />
+            <TextField
+              label="Fecha Inicial (DD/MM/AAAA)"
+              required
+              fullWidth
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+            />
           </Box>
 
           <TextField
-             label="Siguiente Envío Calculado"
-             disabled
-             fullWidth
-             value={nextSendDate}
-             helperText="Calculado en tiempo real en base al inicio y el intervalo."
+            label="Siguiente Envío Calculado"
+            disabled
+            fullWidth
+            value={nextSendDate}
+            helperText="Calculado en tiempo real en base al inicio y el intervalo."
           />
 
           <FormControl fullWidth required>
@@ -241,14 +240,13 @@ export const ScheduleModal: React.FC<ScheduleModalProps> = ({ open, onClose, onS
           </FormControl>
 
           {selectedTemplateData && (
-             <Box sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2, border: '1px solid #e2e8f0' }}>
-               <Typography variant="caption" color="text.secondary" gutterBottom>Vista previa del mensaje:</Typography>
-               <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-                 {selectedTemplateData.template.replace('{{name}}', selectedContact?.name || '[Nombre]')}
-               </Typography>
-             </Box>
+            <Box sx={{ p: 2, bgcolor: '#f8fafc', borderRadius: 2, border: '1px solid #e2e8f0' }}>
+              <Typography variant="caption" color="text.secondary" gutterBottom>Vista previa del mensaje:</Typography>
+              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                {selectedTemplateData.template.replace('{{name}}', selectedContact?.name || '[Nombre]')}
+              </Typography>
+            </Box>
           )}
-
         </Box>
       </DialogContent>
       <DialogActions>

@@ -38,11 +38,15 @@ services:
       # Override the DB URL to point to the docker network container instead of localhost
       DATABASE_URL: postgresql://${PGUSER:-crm_user}:${PGPASSWORD:-crm_password}@postgres:5432/${PGDATABASE:-crm_whatsapp}
       PG_SSL: "false"
+      MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-${MERCADOPAGO_ACCESS_TOKEN:-}}
+      MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
+      CALLBACK_BASE_URL: ${CALLBACK_BASE_URL:-}
+      PAYMENT_NOTIFICATION_INSTANCE: ${PAYMENT_NOTIFICATION_INSTANCE:-}
     ports:
       - "3333:3333"
     volumes:
-      - ./backend/baileys_auth_info:/usr/src/app/baileys_auth_info
-      - ./backend/uploads:/usr/src/app/uploads
+      - ./backend/baileys_auth_info:/app/baileys_auth_info
+      - ./backend/uploads:/app/uploads
     networks:
       - crm_network
 

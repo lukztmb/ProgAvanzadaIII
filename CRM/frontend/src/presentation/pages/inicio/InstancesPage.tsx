@@ -13,6 +13,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../../../infrastructure/api';
 import { EntityListCard } from '../../components/common/EntityListCard';
 import { AddButton } from '../../components/common/AddButton';
+import { useAppFeedback } from '../../hooks/useAppFeedback';
+import { useResponsiveDialog } from '../../hooks/useResponsiveDialog';
 
 interface Instance {
   instance_key: string;
@@ -30,6 +32,8 @@ export const InstancesPage = () => {
   const [newInstanceData, setNewInstanceData] = useState<Instance | null>(null);
   const [isPolling, setIsPolling] = useState(false);
   const creatingKeyRef = useRef<string | null>(null);
+
+  const { confirm, toast } = useAppFeedback();
 
   // ---------- Data loading ----------
   const loadInstances = async () => {
@@ -94,7 +98,7 @@ export const InstancesPage = () => {
       await api.initInstance(newInstanceKey);
     } catch (e) {
       console.error(e);
-      alert('Error al inicializar instancia');
+      toast('Error al inicializar instancia.', 'error');
       setNewInstanceData(null);
       setIsPolling(false);
     }
@@ -105,16 +109,16 @@ export const InstancesPage = () => {
     try {
       const res = await api.verifyConnection(newInstanceData.instance_key);
       if (res && res.connected) {
-        alert('¡Conexión verificada exitosamente!');
+        toast('¡Conexión verificada exitosamente!', 'success');
         setNewInstanceData({ ...newInstanceData, status: 'connected' });
         setIsPolling(false);
         loadInstances();
       } else {
-        alert('Aún no conectado.');
+        toast('Aún no conectado.', 'warning');
       }
     } catch (e) {
       console.error(e);
-      alert('Error al verificar conexión');
+      toast('Error al verificar conexión.', 'error');
     }
   };
 
@@ -133,6 +137,8 @@ export const InstancesPage = () => {
     loadInstances();
   };
 
+  const dialogProps = useResponsiveDialog(createDialogOpen, handleCancelCreate);
+
   const handleFinishCreate = () => {
     setCreateDialogOpen(false);
     setNewInstanceData(null);
@@ -142,14 +148,21 @@ export const InstancesPage = () => {
   };
 
   const handleDeleteInstance = async (instance: Instance) => {
-    if (!confirm(`¿Seguro que deseas eliminar la instancia "${instance.instance_key}"?`))
-      return;
+    const confirmed = await confirm({
+      header: 'Eliminar instancia',
+      message: `¿Seguro que deseas eliminar la instancia "${instance.instance_key}"?`,
+      confirmText: 'Eliminar',
+      cancelText: 'Cancelar',
+      destructive: true
+    });
+    if (!confirmed) return;
     try {
       await api.deleteInstance(instance.instance_key);
       loadInstances();
+      toast('Instancia eliminada correctamente.', 'success');
     } catch (e) {
       console.error(e);
-      alert('Error al eliminar instancia');
+      toast('Error al eliminar instancia.', 'error');
     }
   };
 
@@ -195,6 +208,7 @@ export const InstancesPage = () => {
 
       {/* ---------- Create Instance Dialog ---------- */}
       <Dialog
+        {...dialogProps}
         open={createDialogOpen}
         onClose={handleCancelCreate}
         fullWidth

@@ -12,9 +12,11 @@ export class BreeScheduler {
   constructor(baileysClient, options = {}) {
     this.baileysClient = baileysClient;
     this.databaseUrl = options.databaseUrl || process.env.DATABASE_URL || 'postgresql://crm_user:crm_password@localhost:5432/crm_whatsapp';
+    this.pgSsl = options.pgSsl ?? (process.env.PG_SSL === 'true');
     this.bree = null;
     this.pool = new Pool({
       connectionString: this.databaseUrl,
+      ssl: this.pgSsl ? { rejectUnauthorized: false } : false,
       max: 3
     });
   }
@@ -26,12 +28,12 @@ export class BreeScheduler {
         {
           name: 'message-cron',
           cron: '0 9 * * *',
-          worker: { workerData: { databaseUrl: this.databaseUrl } }
+          worker: { workerData: { databaseUrl: this.databaseUrl, pgSsl: this.pgSsl } }
         },
         {
           name: 'debit-batch',
           cron: '0 9 1,10 * *',
-          worker: { workerData: { databaseUrl: this.databaseUrl } }
+          worker: { workerData: { databaseUrl: this.databaseUrl, pgSsl: this.pgSsl } }
         }
       ],
       errorHandler: (error, workerMetadata) => {

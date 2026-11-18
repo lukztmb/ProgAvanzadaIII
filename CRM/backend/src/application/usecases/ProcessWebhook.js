@@ -11,7 +11,7 @@ export class ProcessWebhook {
 
     const gateway = PaymentGatewayFactory.create(provider);
     const secret = provider === 'mercadopago'
-      ? process.env.MP_WEBHOOK_SECRET
+      ? (process.env.MP_WEBHOOK_SECRET || process.env.MERCADOPAGO_WEBHOOK_SECRET)
       : process.env.PAGOS360_WEBHOOK_SECRET;
 
     const webhookData = await gateway.parseWebhook(headers, body, secret);

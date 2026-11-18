@@ -1,8 +1,13 @@
 import axios from 'axios';
+import { Capacitor } from '@capacitor/core';
 
-// When running in Docker, you might need to use an env variable or relative path
-// For local development, assuming backend runs on 3333
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3333';
+// In Capacitor Android WebView, localhost refers to the WebView asset loader itself.
+// Use the HTTPS Render backend by default on native builds, and localhost:3333 in local web dev.
+const DEFAULT_BASE_URL = Capacitor.isNativePlatform()
+    ? 'https://warap-backend.onrender.com'
+    : 'http://localhost:3333';
+
+const BASE_URL = import.meta.env.VITE_API_URL || DEFAULT_BASE_URL;
 
 export const apiClient = axios.create({
     baseURL: BASE_URL,
@@ -25,8 +30,8 @@ apiClient.interceptors.response.use(
         if (error.response?.status === 401) {
             localStorage.removeItem('crm_token');
             localStorage.removeItem('crm_user');
-            if (window.location.pathname !== '/login') {
-                window.location.href = '/login';
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new Event('auth:expired'));
             }
         }
         return Promise.reject(error);
@@ -242,6 +247,10 @@ export const api = {
         const res = await apiClient.post('/payments/transactions/send-link', data);
         return res.data;
     },
+    syncTransaction: async (id: number) => {
+        const res = await apiClient.post(`/payments/transactions/${id}/sync`);
+        return res.data;
+    },
 
     // Debit Batches
     getDebitBatches: async () => {
@@ -272,6 +281,14 @@ export const api = {
     },
     createMpSubscriptionPlan: async (data: { clientId: number; amount: number; reason: string }) => {
         const res = await apiClient.post('/api/v1/mp/subscriptions/plans', data);
+        return res.data;
+    },
+    updateMpSubscriptionStatus: async (id: number, status: 'cancelled' | 'paused' | 'authorized') => {
+        const res = await apiClient.patch(`/api/v1/mp/subscriptions/${id}/status`, { status });
+        return res.data;
+    },
+    syncMpSubscription: async (id: number) => {
+        const res = await apiClient.post(`/api/v1/mp/subscriptions/${id}/sync`);
         return res.data;
     }
 };

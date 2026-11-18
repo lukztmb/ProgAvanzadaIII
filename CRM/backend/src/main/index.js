@@ -54,19 +54,19 @@ async function bootstrap() {
     // Payment notification service
     const notificationService = new PaymentNotificationService(baileysClient, clientRepo);
 
-    // Mercado Pago subscription service (SDK v2)
+    // Mercado Pago subscription service (SDK v2/v3)
     let mpSubscriptionService = null;
-    const mpAccessToken = process.env.MP_ACCESS_TOKEN || process.env.MERCADOPAGO_ACCESS_TOKEN;
-    const mpWebhookSecret = process.env.MP_WEBHOOK_SECRET || process.env.MERCADOPAGO_WEBHOOK_SECRET;
+    const mpAccessToken = (process.env.MP_ACCESS_TOKEN || process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
+    const mpWebhookSecret = (process.env.MP_WEBHOOK_SECRET || process.env.MERCADOPAGO_WEBHOOK_SECRET || '').trim() || null;
 
-    if (mpAccessToken && mpWebhookSecret) {
+    if (mpAccessToken) {
       mpSubscriptionService = new MpSubscriptionService({
         accessToken: mpAccessToken,
         webhookSecret: mpWebhookSecret
       });
-      console.log('[Bootstrap] Mercado Pago Subscription Service initialized.');
+      console.log(`[Bootstrap] Mercado Pago Subscription Service initialized (${mpWebhookSecret ? 'HMAC + API mode' : 'Direct-API verification mode'}).`);
     } else {
-      console.warn('[Bootstrap] MP_ACCESS_TOKEN/MERCADOPAGO_ACCESS_TOKEN or MP_WEBHOOK_SECRET not provided. Mercado Pago subscription service will operate in unconfigured mode.');
+      console.warn('[Bootstrap] MP_ACCESS_TOKEN/MERCADOPAGO_ACCESS_TOKEN not provided. Mercado Pago subscription service will operate in unconfigured mode.');
     }
 
     // Create Express server with repos and services

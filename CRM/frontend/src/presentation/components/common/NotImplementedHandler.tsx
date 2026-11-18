@@ -1,6 +1,7 @@
-import { useState, useCallback } from 'react';
-import { Box, Typography, Snackbar, Alert } from '@mui/material';
+import { useCallback } from 'react';
+import { Box, Typography } from '@mui/material';
 import ConstructionIcon from '@mui/icons-material/Construction';
+import { useAppFeedback } from '../../hooks/useAppFeedback';
 
 /**
  * Full-page placeholder for routes that haven't been implemented yet.
@@ -30,38 +31,14 @@ export const NotImplementedPage = () => (
 );
 
 /**
- * Hook that returns a trigger function and a Snackbar alert component.
- * Use it when an icon/button leads to an unimplemented feature.
- *
- * Usage:
- *   const { showAlert, AlertComponent } = useNotImplementedAlert();
- *   // call showAlert() on click
- *   // render {AlertComponent} somewhere in your JSX
+ * Hook that triggers an Ionic toast when an unimplemented feature is clicked.
  */
 export const useNotImplementedAlert = () => {
-  const [open, setOpen] = useState(false);
+  const { toast } = useAppFeedback();
 
   const showAlert = useCallback(() => {
-    setOpen(true);
-  }, []);
+    toast('Esta funcionalidad aún no ha sido implementada.', 'warning');
+  }, [toast]);
 
-  const AlertComponent = (
-    <Snackbar
-      open={open}
-      autoHideDuration={3000}
-      onClose={() => setOpen(false)}
-      anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-    >
-      <Alert
-        onClose={() => setOpen(false)}
-        severity="warning"
-        variant="filled"
-        sx={{ width: '100%' }}
-      >
-        Esta funcionalidad aún no ha sido implementada.
-      </Alert>
-    </Snackbar>
-  );
-
-  return { showAlert, AlertComponent };
+  return { showAlert, AlertComponent: null };
 };

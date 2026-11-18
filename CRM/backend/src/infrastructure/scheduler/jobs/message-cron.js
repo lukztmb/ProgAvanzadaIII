@@ -6,6 +6,7 @@ const { Pool } = pg;
 // Create a dedicated pool for this worker
 const pool = new Pool({
   connectionString: workerData.databaseUrl,
+  ssl: workerData.pgSsl ? { rejectUnauthorized: false } : false,
   max: 3
 });
 

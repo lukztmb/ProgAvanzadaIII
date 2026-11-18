@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">warap</string>
+    <string name="title_activity_main">warap</string>
+    <string name="package_name">crm.warap.app</string>
+    <string name="custom_url_scheme">crm.warap.app</string>
+</resources>
