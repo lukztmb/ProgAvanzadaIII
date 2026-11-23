@@ -79,7 +79,7 @@ export class MercadoPagoService extends PaymentGateway {
           transaction_amount: params.amount,
           currency_id: 'ARS'
         },
-        back_url: 'https://progavanzadaiii.onrender.com',
+        back_url: 'http://localhost/inicio/instancias',
         status: 'authorized'
       };
 
