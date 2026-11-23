@@ -19,7 +19,7 @@ export class MercadoPagoService extends PaymentGateway {
 
   async createPaymentLink(params) {
     try {
-      const rawFrontendUrl = params.frontendUrl || process.env.FRONTEND_URL || 'http://localhost';
+      const rawFrontendUrl = params.frontendUrl || process.env.FRONTEND_URL || 'http://warapex.com';
       const frontendUrl = String(rawFrontendUrl).split(',')[0].trim().replace(/\/+$/, '');
 
       const payload = {
@@ -53,7 +53,7 @@ export class MercadoPagoService extends PaymentGateway {
         notificationUrl: payload.notification_url || '(none - Direct API sync mode)'
       });
       const response = await this.client.post('/checkout/preferences', payload);
-      
+
       return {
         linkUrl: response.data.init_point,
         externalId: response.data.id,
@@ -79,7 +79,7 @@ export class MercadoPagoService extends PaymentGateway {
           transaction_amount: params.amount,
           currency_id: 'ARS'
         },
-        back_url: 'https://www.mercadopago.com.ar',
+        back_url: 'https://progavanzadaiii.onrender.com',
         status: 'authorized'
       };
 
@@ -108,7 +108,7 @@ export class MercadoPagoService extends PaymentGateway {
       const dataId = body.data?.id || body.id;
       const type = body.type || body.topic;
       const effectiveSecret = secret || this.webhookSecret;
-      
+
       let isValid = true;
       if (effectiveSecret) {
         if (!signatureHeader || !xRequestId || !dataId) {

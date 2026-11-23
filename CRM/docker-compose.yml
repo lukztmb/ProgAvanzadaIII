@@ -18,7 +18,7 @@ services:
     # ports:
     #   - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-crm_user} -d ${PGDATABASE:-crm_whatsapp}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${PGUSER:-crm_user} -d ${PGDATABASE:-crm_whatsapp}" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -55,7 +55,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        - VITE_API_URL=${API_URL:-http://localhost:3333}
+        - VITE_API_URL=${API_URL:-https://progavanzadaiii.onrender.com}
     container_name: crm_frontend
     restart: unless-stopped
     ports:
