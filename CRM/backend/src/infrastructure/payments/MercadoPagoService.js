@@ -1,6 +1,11 @@
 import axios from 'axios';
 import crypto from 'crypto';
 import { PaymentGateway } from './PaymentGateway.js';
+import {
+  getFrontendUrl,
+  getCallbackBaseUrl,
+  buildFrontendPageUrl
+} from '../config/appConfig.js';
 
 export class MercadoPagoService extends PaymentGateway {
   constructor({ accessToken, webhookSecret }) {
@@ -19,8 +24,7 @@ export class MercadoPagoService extends PaymentGateway {
 
   async createPaymentLink(params) {
     try {
-      const rawFrontendUrl = params.frontendUrl || process.env.FRONTEND_URL || 'http://warapex.com';
-      const frontendUrl = String(rawFrontendUrl).split(',')[0].trim().replace(/\/+$/, '');
+      const frontendUrl = getFrontendUrl(params.frontendUrl);
 
       const payload = {
         items: [{
@@ -34,14 +38,14 @@ export class MercadoPagoService extends PaymentGateway {
         },
         external_reference: params.externalReference,
         back_urls: {
-          success: `${frontendUrl}/cobranzas/pagos?status=approved`,
-          pending: `${frontendUrl}/cobranzas/pagos?status=pending`,
-          failure: `${frontendUrl}/cobranzas/pagos?status=failure`
+          success: buildFrontendPageUrl('/cobranzas/pagos', { status: 'approved' }, frontendUrl),
+          pending: buildFrontendPageUrl('/cobranzas/pagos', { status: 'pending' }, frontendUrl),
+          failure: buildFrontendPageUrl('/cobranzas/pagos', { status: 'failure' }, frontendUrl)
         },
         auto_return: 'approved'
       };
 
-      const callbackBaseUrl = (params.callbackBaseUrl || process.env.CALLBACK_BASE_URL || '').trim().replace(/\/+$/, '');
+      const callbackBaseUrl = getCallbackBaseUrl(params.callbackBaseUrl);
       const notificationUrl = params.notificationUrl || (callbackBaseUrl ? `${callbackBaseUrl}/api/v1/callbacks/mercadopago` : null);
       if (notificationUrl) {
         payload.notification_url = notificationUrl;
@@ -79,7 +83,7 @@ export class MercadoPagoService extends PaymentGateway {
           transaction_amount: params.amount,
           currency_id: 'ARS'
         },
-        back_url: 'http://localhost/inicio/instancias',
+        back_url: getFrontendUrl(params.frontendUrl),
         status: 'authorized'
       };
 

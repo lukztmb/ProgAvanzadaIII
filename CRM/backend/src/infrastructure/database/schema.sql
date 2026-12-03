@@ -147,3 +147,26 @@ CREATE INDEX IF NOT EXISTS idx_mp_subs_status ON mp_subscriptions(status);
 
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS mp_subscription_status VARCHAR(30) DEFAULT NULL;
 
+-- ============================================================
+-- WhatsApp / Baileys Persistent Session Store (Render-safe)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS whatsapp_instances (
+  instance_key VARCHAR(100) PRIMARY KEY,
+  status VARCHAR(30) NOT NULL DEFAULT 'disconnected',
+  registered BOOLEAN NOT NULL DEFAULT FALSE,
+  last_disconnect_code INT DEFAULT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS whatsapp_auth_state (
+  instance_key VARCHAR(100) NOT NULL REFERENCES whatsapp_instances(instance_key) ON DELETE CASCADE,
+  key_id VARCHAR(255) NOT NULL,
+  data JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (instance_key, key_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_whatsapp_instances_registered ON whatsapp_instances(registered);
+CREATE INDEX IF NOT EXISTS idx_whatsapp_auth_state_instance ON whatsapp_auth_state(instance_key);
+
+

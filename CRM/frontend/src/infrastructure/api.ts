@@ -2,12 +2,17 @@ import axios from 'axios';
 import { Capacitor } from '@capacitor/core';
 
 // In Capacitor Android WebView, localhost refers to the WebView asset loader itself.
-// Use the HTTPS Render backend by default on native builds, and localhost:3333 in local web dev.
+// Configure VITE_API_URL in Render / .env.android so no code edits are needed between environments.
 const DEFAULT_BASE_URL = Capacitor.isNativePlatform()
-    ? 'https://warap-backend.onrender.com'
+    ? 'https://progavanzadaiii.onrender.com'
     : 'http://localhost:3333';
 
-const BASE_URL = import.meta.env.VITE_API_URL || DEFAULT_BASE_URL;
+const rawBaseUrl = (import.meta.env.VITE_API_URL || DEFAULT_BASE_URL).trim();
+const BASE_URL = rawBaseUrl.replace(/\/+$/, '');
+
+if (import.meta.env.PROD && !import.meta.env.VITE_API_URL) {
+    console.warn('[api] VITE_API_URL is not set in production build; falling back to:', BASE_URL);
+}
 
 export const apiClient = axios.create({
     baseURL: BASE_URL,

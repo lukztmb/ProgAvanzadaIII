@@ -13,30 +13,19 @@ import { createMpSubscriptionsRouter } from './routes/MpSubscriptionsRouter.js';
 import { createCallbacksRouter } from './routes/CallbacksRouter.js';
 import { createAuthRouter } from './routes/AuthRouter.js';
 import { requireAuth } from './middlewares/auth.js';
+import { getAllowedCorsOrigins, validateAppConfig } from '../config/appConfig.js';
 
 export function createServer(baileysClient, autoReplyService, repos = {}, services = {}) {
     const app = express();
-    
-    // Configurable CORS (incluye orígenes WebView de Capacitor y URL pública en Render)
-    const defaultOrigins = [
-      'http://localhost:5173',
-      'http://localhost:80',
-      'http://localhost',
-      'https://localhost',
-      'capacitor://localhost',
-      'http://127.0.0.1:5173',
-      'http://127.0.0.1:80',
-      'http://127.0.0.1',
-      process.env.RENDER_EXTERNAL_URL
-    ].filter(Boolean);
-    const envOrigins = process.env.FRONTEND_URL
-      ? process.env.FRONTEND_URL.split(',').map(o => o.trim()).filter(Boolean)
-      : [];
-    const allowedOrigins = Array.from(new Set([...envOrigins, ...defaultOrigins]));
+
+    // Validate & resolve CORS origins from centralized config (FRONTEND_URL + CORS_ALLOWED_ORIGINS)
+    validateAppConfig();
+    const allowedOrigins = getAllowedCorsOrigins();
 
     app.use(cors({
       origin: function (origin, callback) {
-        if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+        const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : origin;
+        if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin) || allowedOrigins.includes('*')) {
           callback(null, true);
         } else {
           callback(null, false);
@@ -58,6 +47,7 @@ export function createServer(baileysClient, autoReplyService, repos = {}, servic
     // Dependency injection to request
     app.use((req, res, next) => {
         req.baileysClient = baileysClient;
+        req.messageDispatcher = services.messageDispatcher || null;
         req.autoReplyService = autoReplyService;
         req.ruleRepo = repos.ruleRepo;
         next();

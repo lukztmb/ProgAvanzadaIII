@@ -1,5 +1,10 @@
 import crypto from 'crypto';
 import { PaymentGatewayFactory } from '../../infrastructure/payments/PaymentGatewayFactory.js';
+import {
+  getFrontendUrl,
+  getCallbackBaseUrl,
+  buildFrontendPageUrl
+} from '../../infrastructure/config/appConfig.js';
 
 export class CreatePaymentLink {
   constructor(transactionRepo, clientRepo) {
@@ -18,10 +23,11 @@ export class CreatePaymentLink {
     const gateway = PaymentGatewayFactory.create(provider);
     const idempotencyKey = crypto.randomUUID();
 
-    const rawFrontendUrl = process.env.FRONTEND_URL || 'http://localhost';
-    const frontendUrl = rawFrontendUrl.split(',')[0].trim().replace(/\/+$/, '');
-    const callbackBaseUrl = (process.env.CALLBACK_BASE_URL || '').trim().replace(/\/+$/, '');
-    const callbackUrl = callbackBaseUrl ? `${callbackBaseUrl}/api/v1/callbacks/${provider}` : `${frontendUrl}/cobranzas/pagos`;
+    const frontendUrl = getFrontendUrl();
+    const callbackBaseUrl = getCallbackBaseUrl();
+    const callbackUrl = callbackBaseUrl
+      ? `${callbackBaseUrl}/api/v1/callbacks/${provider}`
+      : buildFrontendPageUrl('/cobranzas/pagos', {}, frontendUrl);
 
     const gatewayResponse = await gateway.createPaymentLink({
       amount,

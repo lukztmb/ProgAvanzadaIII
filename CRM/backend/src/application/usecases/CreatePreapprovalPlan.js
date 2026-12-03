@@ -1,3 +1,5 @@
+import { buildFrontendPageUrl } from '../../infrastructure/config/appConfig.js';
+
 /**
  * Use case: Create a Mercado Pago Preapproval Plan for a client.
  * Generates a recurring monthly subscription plan and returns the init_point URL.
@@ -51,10 +53,8 @@ export class CreatePreapprovalPlan {
         throw new Error(`Client not found with ID: ${clientId}`);
       }
 
-      // 2. Build backUrl from FRONTEND_URL env var (decoupled from backend webhook URL)
-      const rawFrontendUrl = process.env.FRONTEND_URL || 'http://localhost';
-      const frontendUrl = rawFrontendUrl.split(',')[0].trim().replace(/\/+$/, '');
-      const backUrl = `${frontendUrl}/cobranzas/mercadopago?status=success`;
+      // 2. Build backUrl from centralized FRONTEND_URL config (decoupled from backend webhook URL)
+      const backUrl = buildFrontendPageUrl('/cobranzas/mercadopago', { status: 'success' });
 
       // 3. Use externalReference = clientId.toString()
       const externalReference = clientId.toString();

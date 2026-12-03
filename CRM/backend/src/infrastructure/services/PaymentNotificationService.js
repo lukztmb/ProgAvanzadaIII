@@ -6,11 +6,28 @@ export class PaymentNotificationService {
   /**
    * @param {Object} baileysClient - BaileysClient instance
    * @param {Object} clientRepo - PgClientRepository instance
+   * @param {Object} [messageDispatcher] - Optional MessageDispatcher instance for reconnect-safe queuing
    */
-  constructor(baileysClient, clientRepo) {
+  constructor(baileysClient, clientRepo, messageDispatcher = null) {
     this.baileysClient = baileysClient;
     this.clientRepo = clientRepo;
+    this.messageDispatcher = messageDispatcher;
     this.instanceKey = process.env.PAYMENT_NOTIFICATION_INSTANCE || null;
+  }
+
+  /**
+   * @private
+   */
+  async _dispatch(instanceKey, to, text) {
+    if (this.messageDispatcher) {
+      return await this.messageDispatcher.send({
+        instanceKey,
+        to,
+        text,
+        mode: 'queued'
+      });
+    }
+    return await this.baileysClient.sendMessage(instanceKey, to, text);
   }
 
   /**
@@ -50,7 +67,7 @@ export class PaymentNotificationService {
         return { sent: false, message: `Status '${status}' does not trigger notification` };
       }
 
-      await this.baileysClient.sendMessage(this.instanceKey, client.number, text);
+      await this._dispatch(this.instanceKey, client.number, text);
       console.log(`[PaymentNotification] Sent ${status} notification to ${client.number}`);
       return { sent: true, message: text };
     } catch (error) {
@@ -90,7 +107,7 @@ export class PaymentNotificationService {
 
       const text = `Hola ${client.name}, te enviamos el link de pago por $${formattedAmount}:\n\n${linkUrl}\n\n${description ? `Concepto: ${description}` : ''}`;
 
-      await this.baileysClient.sendMessage(instance, client.number, text);
+      await this._dispatch(instance, client.number, text);
       console.log(`[PaymentNotification] Sent payment link to ${client.number} via ${instance}`);
       return { sent: true, message: text };
     } catch (error) {

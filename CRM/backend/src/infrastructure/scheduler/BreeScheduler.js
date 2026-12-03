@@ -11,10 +11,11 @@ const { Pool } = pg;
 export class BreeScheduler {
   constructor(baileysClient, options = {}) {
     this.baileysClient = baileysClient;
+    this.messageDispatcher = options.messageDispatcher || null;
     this.databaseUrl = options.databaseUrl || process.env.DATABASE_URL || 'postgresql://crm_user:crm_password@localhost:5432/crm_whatsapp';
     this.pgSsl = options.pgSsl ?? (process.env.PG_SSL === 'true');
     this.bree = null;
-    this.pool = new Pool({
+    this.pool = options.pool || new Pool({
       connectionString: this.databaseUrl,
       ssl: this.pgSsl ? { rejectUnauthorized: false } : false,
       max: 3
@@ -57,14 +58,39 @@ export class BreeScheduler {
         case 'send_messages':
           for (const msg of message.messages) {
             try {
-              if (this.baileysClient) {
+              if (this.messageDispatcher) {
+                await this.messageDispatcher.send({
+                  instanceKey: msg.instanceKey,
+                  to: msg.number,
+                  text: msg.text,
+                  mode: 'queued'
+                });
+              } else if (this.baileysClient) {
                 await this.baileysClient.sendMessage(msg.instanceKey, msg.number, msg.text);
-                console.log(`[BreeScheduler] Sent message to ${msg.number} via ${msg.instanceKey}`);
               } else {
                 console.warn(`[BreeScheduler] BaileysClient not available for ${msg.number}`);
+                continue;
               }
+
+              // Advance schedule_configs ONLY after confirmed WhatsApp delivery
+              if (msg.scheduleId && msg.newNextSendDate && msg.lastSentAt) {
+                const pgClient = await this.pool.connect();
+                try {
+                  await pgClient.query(
+                    'UPDATE schedule_configs SET next_send_date = $1, last_sent_at = $2 WHERE id = $3',
+                    [msg.newNextSendDate, msg.lastSentAt, msg.scheduleId]
+                  );
+                } finally {
+                  pgClient.release();
+                }
+              }
+
+              console.log(`[BreeScheduler] Sent message to ${msg.number} via ${msg.instanceKey}`);
             } catch (err) {
-              console.error(`[BreeScheduler] Error sending to ${msg.number}:`, err.message);
+              console.error(
+                `[BreeScheduler] Error sending to ${msg.number} (schedule #${msg.scheduleId ?? 'n/a'} NOT advanced):`,
+                err.message
+              );
             }
           }
           break;

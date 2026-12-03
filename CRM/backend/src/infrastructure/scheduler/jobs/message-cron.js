@@ -43,13 +43,8 @@ async function processSchedules() {
 
     for (const schedule of dueSchedules) {
       const compiledMessage = schedule.template_text.replace(/\{\{name\}\}/g, schedule.contact_name);
-      messagesToSend.push({
-        instanceKey: schedule.instance_key,
-        number: schedule.contact_number,
-        text: compiledMessage
-      });
 
-      // Calculate new nextSendDate
+      // Calculate new nextSendDate (applied by main thread ONLY after WhatsApp send succeeds)
       const [d, m, y] = schedule.next_send_date.split('/').map(Number);
       const dateObj = new Date(y, m - 1, d);
       dateObj.setDate(dateObj.getDate() + schedule.interval_days);
@@ -69,10 +64,14 @@ async function processSchedules() {
       const [tm, td, ty] = timeParts[0].split('/');
       const lastSentAt = `${td.padStart(2, '0')}/${tm.padStart(2, '0')}/${ty} ${timeParts[1]}`;
 
-      await client.query(
-        'UPDATE schedule_configs SET next_send_date = $1, last_sent_at = $2 WHERE id = $3',
-        [newNextSendDate, lastSentAt, schedule.id]
-      );
+      messagesToSend.push({
+        scheduleId: schedule.id,
+        instanceKey: schedule.instance_key,
+        number: schedule.contact_number,
+        text: compiledMessage,
+        newNextSendDate,
+        lastSentAt
+      });
     }
 
     // Send messages to main thread

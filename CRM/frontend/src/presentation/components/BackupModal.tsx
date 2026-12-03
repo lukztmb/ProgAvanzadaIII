@@ -9,6 +9,11 @@ import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { api } from '../../infrastructure/api';
+import {
+  isAndroidNative,
+  saveFileWithAndroidPicker,
+  saveMultipleFilesWithAndroidPicker
+} from '../../infrastructure/native/androidFileSaver';
 import { useResponsiveDialog } from '../hooks/useResponsiveDialog';
 import { notifyAgendasChanged } from '../hooks/useScheduleNotifications';
 
@@ -28,18 +33,25 @@ interface EntityOption {
   setChecked: (val: boolean) => void;
 }
 
+interface ExportOutcome {
+  saved: boolean;
+  cancelled?: boolean;
+  displayName?: string;
+  count?: number;
+}
+
 export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImportSuccess }) => {
   const [exportContacts, setExportContacts] = useState(true);
   const [exportTemplates, setExportTemplates] = useState(true);
   const [exportSchedules, setExportSchedules] = useState(true);
   const [exportRules, setExportRules] = useState(true);
-  
+
   const [importType, setImportType] = useState<ExportableEntity>('contacts');
   const [importFile, setImportFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
+
   const [loading, setLoading] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error', message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info', message: string } | null>(null);
   const dialogProps = useResponsiveDialog(open, onClose);
 
   const entities: EntityOption[] = [
@@ -49,42 +61,12 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
     { type: 'rules', label: 'Reglas de Auto-respuesta', filename: 'auto_reply_rules.csv', checked: exportRules, setChecked: setExportRules },
   ];
 
-  const downloadCSV = async (type: ExportableEntity, filename: string) => {
+  const fetchCsvBlob = async (type: ExportableEntity): Promise<Blob> => {
     const rawData = await api.exportData(type);
-    const blob = rawData instanceof Blob ? rawData : new Blob([rawData], { type: 'text/csv;charset=utf-8;' });
+    return rawData instanceof Blob ? rawData : new Blob([rawData], { type: 'text/csv;charset=utf-8;' });
+  };
 
-    if (Capacitor.isNativePlatform()) {
-      const csvText = await blob.text();
-
-      // Persist in Documents/warap (best effort) and Cache (for Share intent)
-      try {
-        await Filesystem.writeFile({
-          path: `warap/${filename}`,
-          data: csvText,
-          directory: Directory.Documents,
-          encoding: Encoding.UTF8,
-          recursive: true
-        });
-      } catch {
-        // Ignore if Documents is restricted on older Android versions
-      }
-
-      const cachedFile = await Filesystem.writeFile({
-        path: filename,
-        data: csvText,
-        directory: Directory.Cache,
-        encoding: Encoding.UTF8
-      });
-
-      await Share.share({
-        title: filename,
-        text: `Respaldo CSV (${filename})`,
-        url: cachedFile.uri,
-        dialogTitle: 'Guardar o compartir respaldo CSV'
-      });
-      return;
-    }
-
+  const triggerWebDownload = (blob: Blob, filename: string) => {
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -99,12 +81,59 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
     }, 1500);
   };
 
+  const downloadCSV = async (type: ExportableEntity, filename: string): Promise<ExportOutcome> => {
+    const blob = await fetchCsvBlob(type);
+
+    if (isAndroidNative()) {
+      const csvText = await blob.text();
+      const result = await saveFileWithAndroidPicker({
+        filename,
+        mimeType: 'text/csv',
+        content: csvText
+      });
+      return {
+        saved: result.saved,
+        cancelled: result.cancelled,
+        displayName: result.displayName || filename,
+        count: result.saved ? 1 : 0
+      };
+    }
+
+    if (Capacitor.isNativePlatform()) {
+      const csvText = await blob.text();
+      const cachedFile = await Filesystem.writeFile({
+        path: filename,
+        data: csvText,
+        directory: Directory.Cache,
+        encoding: Encoding.UTF8
+      });
+
+      await Share.share({
+        title: filename,
+        text: `Respaldo CSV (${filename})`,
+        url: cachedFile.uri,
+        dialogTitle: 'Guardar o compartir respaldo CSV'
+      });
+      return { saved: true, displayName: filename, count: 1 };
+    }
+
+    triggerWebDownload(blob, filename);
+    return { saved: true, displayName: filename, count: 1 };
+  };
+
   const handleExportSingle = async (entity: EntityOption) => {
     try {
       setLoading(true);
       setFeedback(null);
-      await downloadCSV(entity.type, entity.filename);
-      setFeedback({ type: 'success', message: `Archivo ${entity.filename} descargado exitosamente.` });
+      const outcome = await downloadCSV(entity.type, entity.filename);
+      if (outcome.cancelled) {
+        setFeedback({ type: 'info', message: 'Exportación cancelada por el usuario.' });
+      } else {
+        setFeedback({
+          type: 'success',
+          message: `Archivo ${outcome.displayName || entity.filename} guardado exitosamente.`
+        });
+      }
     } catch (err) {
       console.error('Export error', err);
       setFeedback({ type: 'error', message: `Error al exportar ${entity.filename}.` });
@@ -121,6 +150,45 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
 
       if (selected.length === 0) {
         setFeedback({ type: 'error', message: 'Selecciona al menos una entidad para exportar.' });
+        return;
+      }
+
+      if (isAndroidNative()) {
+        if (selected.length === 1) {
+          const single = selected[0];
+          const outcome = await downloadCSV(single.type, single.filename);
+          if (outcome.cancelled) {
+            setFeedback({ type: 'info', message: 'Exportación cancelada por el usuario.' });
+          } else {
+            setFeedback({
+              type: 'success',
+              message: `Archivo ${outcome.displayName || single.filename} guardado exitosamente.`
+            });
+          }
+          return;
+        }
+
+        const filesToSave = await Promise.all(
+          selected.map(async (item) => {
+            const blob = await fetchCsvBlob(item.type);
+            const content = await blob.text();
+            return {
+              filename: item.filename,
+              mimeType: 'text/csv',
+              content
+            };
+          })
+        );
+
+        const result = await saveMultipleFilesWithAndroidPicker(filesToSave);
+        if (result.cancelled) {
+          setFeedback({ type: 'info', message: 'Exportación cancelada por el usuario.' });
+        } else {
+          setFeedback({
+            type: 'success',
+            message: `${result.count} archivo(s) CSV guardado(s) en la carpeta seleccionada.`
+          });
+        }
         return;
       }
 
@@ -144,8 +212,15 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
     try {
       setLoading(true);
       setFeedback(null);
-      await downloadCSV('all', 'backup_all.csv');
-      setFeedback({ type: 'success', message: 'Archivo de respaldo completo backup_all.csv descargado exitosamente.' });
+      const outcome = await downloadCSV('all', 'backup_all.csv');
+      if (outcome.cancelled) {
+        setFeedback({ type: 'info', message: 'Exportación cancelada por el usuario.' });
+      } else {
+        setFeedback({
+          type: 'success',
+          message: `Archivo de respaldo completo ${outcome.displayName || 'backup_all.csv'} guardado exitosamente.`
+        });
+      }
     } catch (err) {
       console.error('Export error', err);
       setFeedback({ type: 'error', message: 'Error durante la exportación del respaldo completo.' });
@@ -165,7 +240,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
       setFeedback({ type: 'error', message: 'Por favor selecciona un archivo CSV.' });
       return;
     }
-    
+
     try {
       setLoading(true);
       setFeedback(null);
@@ -195,7 +270,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
     <Dialog {...dialogProps} open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>💾 Exportar / Importar Datos (CSV)</DialogTitle>
       <DialogContent dividers>
-        
+
         {feedback && (
           <Alert severity={feedback.type} sx={{ mb: 2 }}>{feedback.message}</Alert>
         )}
@@ -205,7 +280,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
           <Box>
             <Typography variant="h6" gutterBottom>Exportar Datos (CSV)</Typography>
             <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
-              Descarga cada tabla en formato CSV estándar delimitado por punto y coma (;) listo para Excel o Google Sheets.
+              {isAndroidNative()
+                ? 'Elige dónde guardar cada tabla en formato CSV estándar delimitado por punto y coma (;) mediante el selector de archivos de Android.'
+                : 'Descarga cada tabla en formato CSV estándar delimitado por punto y coma (;) listo para Excel o Google Sheets.'}
             </Typography>
 
             <FormGroup sx={{ gap: 0.5 }}>
@@ -238,7 +315,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
                       </Box>
                     }
                   />
-                  <Tooltip title={`Descargar solo ${entity.filename}`}>
+                  <Tooltip title={isAndroidNative() ? `Guardar ${entity.filename}...` : `Descargar solo ${entity.filename}`}>
                     <span>
                       <IconButton
                         size="small"
@@ -255,23 +332,23 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
             </FormGroup>
 
             <Box sx={{ display: 'flex', gap: 1.5, mt: 2, flexWrap: 'wrap' }}>
-              <Button 
-                variant="contained" 
+              <Button
+                variant="contained"
                 color="primary"
-                onClick={handleExportSelected} 
+                onClick={handleExportSelected}
                 disabled={loading || !hasAnySelected}
                 startIcon={<SaveAltIcon />}
               >
-                Descargar CSV(s) seleccionados
+                {isAndroidNative() ? 'Elegir carpeta y guardar CSV(s)' : 'Descargar CSV(s) seleccionados'}
               </Button>
-              <Button 
-                variant="outlined" 
+              <Button
+                variant="outlined"
                 color="secondary"
-                onClick={handleExportAll} 
+                onClick={handleExportAll}
                 disabled={loading}
                 startIcon={<SaveAltIcon />}
               >
-                Descargar Todo en Un Archivo (backup_all.csv)
+                {isAndroidNative() ? 'Guardar Todo (backup_all.csv)...' : 'Descargar Todo en Un Archivo (backup_all.csv)'}
               </Button>
             </Box>
           </Box>
@@ -284,7 +361,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
             <Alert severity="warning" sx={{ mb: 2 }}>
               La importación actualizará registros con ID coincidente y añadirá los nuevos. Ningún dato existente en el sistema será eliminado.
             </Alert>
-            
+
             <FormControl fullWidth sx={{ mb: 2 }}>
               <InputLabel>Entidad de destino</InputLabel>
               <Select
@@ -310,10 +387,10 @@ export const BackupModal: React.FC<BackupModalProps> = ({ open, onClose, onImpor
               </Typography>
             </Box>
 
-            <Button 
-              variant="contained" 
-              color="primary" 
-              onClick={handleImport} 
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={handleImport}
               disabled={loading || !importFile}
               sx={{ mt: 2, display: 'block' }}
             >

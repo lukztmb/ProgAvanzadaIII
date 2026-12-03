@@ -1,4 +1,5 @@
 import { matchTrigger, compileTemplate, resolveRecipientName } from '../../domain/services/TemplateMatchService.js';
+import { SESSION_EVENTS } from '../baileys/SessionEventBus.js';
 
 function randomDelay(minMs = 5000, maxMs = 20000) {
   return new Promise(resolve => {
@@ -8,12 +9,36 @@ function randomDelay(minMs = 5000, maxMs = 20000) {
 }
 
 export class AutoReplyService {
-  constructor(baileysClient, ruleRepository, templateRepository, contactRepository) {
+  constructor(baileysClient, ruleRepository, templateRepository, contactRepository, messageDispatcher = null) {
     this.baileysClient = baileysClient;
     this.ruleRepository = ruleRepository;
     this.templateRepository = templateRepository;
     this.contactRepository = contactRepository;
+    this.messageDispatcher = messageDispatcher;
     this.activeRulesCache = new Map();
+    this._boundEventBus = null;
+    this._onIncoming = ({ instanceKey, senderJid, text, pushName }) => {
+      this.handleIncomingMessage(instanceKey, senderJid, text, pushName);
+    };
+    this._onLoggedOut = ({ instanceKey }) => {
+      console.log(`[AutoReplyService] Instance "${instanceKey}" logged out; clearing in-memory rule cache.`);
+      this.clearRulesForInstance(instanceKey);
+    };
+  }
+
+  /**
+   * Subscribes AutoReplyService to Baileys SessionEventBus for incoming messages and remote logouts.
+   * @param {import('../baileys/SessionEventBus.js').SessionEventBus} eventBus
+   */
+  bindToEventBus(eventBus) {
+    if (!eventBus || this._boundEventBus === eventBus) return;
+    if (this._boundEventBus) {
+      this._boundEventBus.off(SESSION_EVENTS.MESSAGE_INCOMING, this._onIncoming);
+      this._boundEventBus.off(SESSION_EVENTS.LOGGED_OUT, this._onLoggedOut);
+    }
+    this._boundEventBus = eventBus;
+    eventBus.on(SESSION_EVENTS.MESSAGE_INCOMING, this._onIncoming);
+    eventBus.on(SESSION_EVENTS.LOGGED_OUT, this._onLoggedOut);
   }
 
   async loadAllActiveRules() {
@@ -65,7 +90,16 @@ export class AutoReplyService {
           const compiledMessage = compileTemplate(template.template, { name });
 
           await randomDelay(5000, 20000);
-          await this.baileysClient.sendMessage(instanceKey, senderJid, compiledMessage);
+          if (this.messageDispatcher) {
+            await this.messageDispatcher.send({
+              instanceKey,
+              to: senderJid,
+              text: compiledMessage,
+              mode: 'queued'
+            });
+          } else {
+            await this.baileysClient.sendMessage(instanceKey, senderJid, compiledMessage);
+          }
           console.log(`[AutoReplyService] Message sent for rule ${rule.id} to ${senderJid}`);
           break;
         }

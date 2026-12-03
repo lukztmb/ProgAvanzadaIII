@@ -9,7 +9,16 @@ export class MessageController {
                 return res.status(400).json({ error: true, message: 'Missing parameters: key (query), id (body), message (body)' });
             }
 
-            const response = await client.sendMessage(key, id, message);
+            const dispatcher = req.messageDispatcher;
+            const response = dispatcher
+                ? await dispatcher.send({
+                    instanceKey: key,
+                    to: id,
+                    text: message,
+                    mode: 'queued',
+                    ttlMs: 5000
+                  })
+                : await client.sendMessage(key, id, message);
 
             res.json({
                 error: false,
